@@ -27,50 +27,69 @@ NS = {
     "pi": np.pi, "piecewise": lambda c, a, b: np.where(c, a, b),
 }
 
+def table(var, vals):
+    """Nested piecewise picking vals[var] (var takes the integer values 0..len-1)."""
+    out = str(vals[-1])
+    for i in range(len(vals) - 2, -1, -1):
+        out = f"piecewise({var} < {i + 1}, {vals[i]}, {out})"
+    return out
+
+
+# Phonk kit. Hits for kick and 808: beats 0, 0.75 and 2.5 of each bar ("Memphis" bounce).
+TAU = "tau = piecewise(b < 0.75, b, piecewise(b < 2.5, b - 0.75, b - 2.5))"
+# Cowbell line in D phrygian (semitones from D4), one value per eighth note
+BELL = [0, 0, 3, 1, 0, -2, 1, 3]
+BELL16 = [0, 3, 0, 1, 0, -2, 0, 1]
+
 # Each entry: (sound name, [assignments..., "y = ..."]). Formulas are shown on screen verbatim.
 FUNCS = [
-    ("kick", [
-        "y = 2.8*exp(-4*mod(x, 1))*sin(125*mod(x, 1) + 40*(1 - exp(-15*mod(x, 1))))",
-    ]),
-    ("clap", [
-        "u = mod(x + 1, 2)",
-        "y = 1.1*exp(-14*u)*(sin(4000*u) + sin(5711*u) + sin(7919*u))",
-    ]),
-    ("kick jersey", [
-        "b = mod(x, 4)",
-        "tau = piecewise(b < 0.75, b, piecewise(b < 1.5, b - 0.75, piecewise(b < 2.5, b - 1.5, piecewise(b < 3, b - 2.5, b - 3))))",
-        "y = 3*exp(-5*tau)*sin(125*tau + 40*(1 - exp(-15*tau)))",
-    ]),
-    ("percussion", [
-        "y = 2*exp(-25*mod(x, 0.25))*sin(1300*mod(x, 0.25))*piecewise(mod(x, 1) < 0.5, 1, 0.45)",
-    ]),
-    ("laser", [
-        "u = mod(x, 2)",
-        "y = 2.5*exp(-4*u)*sin(12/(u + 0.1))",
-    ]),
-    ("accords", [
-        "k = floor(mod(x, 16)/4)",
-        "r = piecewise(k < 1, 738, piecewise(k < 2, 585.8, piecewise(k < 3, 657.4, 552.9)))",
-        "q = piecewise(k < 1, 1.189, 1.26)",
-        "y = 0.9*(sin(r*x) + sin(q*r*x) + sin(1.498*r*x))*exp(-4*mod(x, 0.75))",
-    ]),
-    ("mélodie", [
+    ("cowbell", [
         "n = floor(2*mod(x, 4))",
-        "w = 877.6*2**(floor(12*mod(0.4*n, 1))/12)",
-        "y = 2.6*(2/pi)*asin(sin(w*x))*exp(-7*mod(x, 0.5))",
+        f"s = {table('n', BELL)}",
+        "w = 738*2**(s/12)",
+        "y = 2.4*tanh(3*sin(w*x) + 2*sin(1.48*w*x))*exp(-9*mod(x, 0.5))",
     ]),
-    ("wobble", [
-        "y = 2.4*sin(140*x + 3*sin(280*x)*(0.5 + 0.5*cos(3*pi*x)))*(1 - 0.95*mod(1.5*x, 1))",
+    ("kick", [
+        "b = mod(x, 4)",
+        TAU,
+        "y = 3*tanh(2.5*sin(110*tau + 45*(1 - exp(-20*tau))))*exp(-3*tau)",
+    ]),
+    ("snare", [
+        "u = mod(x + 1, 2)",
+        "y = 2.2*exp(-10*u)*sin(470*u + 30*(1 - exp(-30*u))) + 1.2*exp(-16*u)*sin(2500*u)*sin(3100*u)",
     ]),
     ("808", [
         "k = floor(mod(x, 16)/4)",
-        "w = piecewise(k < 1, 184.5, piecewise(k < 2, 146.5, piecewise(k < 3, 164.4, 138.2)))",
+        "w = piecewise(k < 2, 184.5, piecewise(k < 3, 195.5, 164.4))",
         "b = mod(x, 4)",
-        "tau = piecewise(b < 1.5, b, piecewise(b < 2.5, b - 1.5, b - 2.5))",
-        "y = 2.6*tanh(1.8*sin(w*tau))*exp(-0.9*tau)",
+        TAU,
+        "y = 3*tanh(4*sin(w*tau + w*(1 - exp(-12*tau))/12))*exp(-0.7*tau)",
+    ]),
+    ("nappe", [
+        "k = floor(mod(x, 16)/4)",
+        "r = piecewise(k < 2, 369, piecewise(k < 3, 391, 329))",
+        "y = 1.1*(sin(r*x) + sin(1.189*r*x) + sin(1.498*r*x))*(0.65 + 0.35*sin(pi*x/2))",
+    ]),
+    ("cowbell rapide", [
+        "n = floor(4*mod(x, 2))",
+        f"s = {table('n', BELL16)}",
+        "w = 738*2**(s/12)",
+        "y = 2.2*tanh(3*sin(w*x) + 2*sin(1.48*w*x))*exp(-14*mod(x, 0.25))",
+    ]),
+    ("le groove", [
+        "y = f2 + f4",
+    ]),
+    ("piano sombre", [
+        "n = floor(2*mod(x, 2))",
+        f"s = {table('n', [0, 7, 3, 8])}",
+        "w = 369*2**(s/12)",
+        "y = 2.6*(sin(w*x) + 0.4*sin(2*w*x) + 0.2*sin(3*w*x))*exp(-2.5*mod(x, 1))",
+    ]),
+    ("cowbell + drums", [
+        "y = f1 + f2 + f3",
     ]),
     ("tout ensemble", [
-        "y = f3 + 0.8*f2 + f9 + 0.35*f6 + 0.35*f7 + 0.3*f5 + 0.4*f4",
+        "y = f1 + f2 + f3 + f4 + 0.4*f5 + 0.4*f8",
     ]),
 ]
 
