@@ -1,6 +1,6 @@
 """Original soundtrack synthesized from scratch: 100 BPM dark trap/pop beat,
 plus whooshes on cuts, pops on caption reveals and booms on impacts.
-Usage: python3 tools/music.py events.json out.wav [semitones] [groove|intense|phonk]
+Usage: python3 tools/music.py events.json out.wav [semitones] [groove|intense|phonk] [bpm]
 The tempo comes from the timeline (events.json "bpm").
 Scenes flagged `muffle` get a low-passed mix and a distant siren.
 """
@@ -15,7 +15,7 @@ SR = 44100
 rng = np.random.default_rng(7)
 
 ev = json.load(open(sys.argv[1]))
-BPM = ev.get("bpm", 100)
+BPM = float(sys.argv[5]) if len(sys.argv) > 5 else ev.get("bpm", 100)
 BEAT = 60 / BPM
 STYLE = sys.argv[4] if len(sys.argv) > 4 else "groove"
 KEY = int(sys.argv[3]) if len(sys.argv) > 3 else 0
@@ -263,6 +263,23 @@ def orch_hit(ms):
     return np.tanh(1.6 * y) * .7
 
 
+def dark_clap():
+    n = int(.25 * SR); t = np.arange(n) / SR
+    return (bp(rng.standard_normal(n), 500, 2000) * env(n, .001, .05) * 1.3
+            + np.sin(2 * np.pi * 200 * t) * env(n, .001, .05) * .6)
+
+
+def dark_snare():
+    n = int(.25 * SR); t = np.arange(n) / SR
+    return (lp(rng.standard_normal(n), 2200) * env(n, .001, .07) * .7
+            + np.sin(2 * np.pi * np.cumsum(170 + 80 * np.exp(-t * 40)) / SR) * env(n, .001, .09))
+
+
+def low_pop():
+    n = int(.12 * SR); t = np.arange(n) / SR
+    return np.sin(2 * np.pi * np.cumsum(260 * np.exp(-t * 18) + 70) / SR) * env(n, .001, .04) * .5
+
+
 def arrange_phonk():
     # D minor, epic: Dm Bb Gm A, cowbell line in D phrygian over it
     chords = [(50, [62, 65, 69]), (46, [58, 62, 65]), (43, [55, 58, 62]), (45, [57, 61, 64])]
@@ -283,7 +300,7 @@ def arrange_phonk():
             add(choir(ch + [ch[0] - 12], BAR + .35), t, .55 if not outro else 1.1, duck=True)
         note = bell[bar % 2].get(st)
         if note is not None:
-            c = lp(cowbell(62 + KEY + note), 2600)
+            c = lp(cowbell(62 + KEY + note), 1600)
             add(lp(c, 1200) if (outro or quiet) else c, t, 1.25, pan=.15, duck=True)
         if outro or quiet:
             if outro and st == 0:
@@ -295,21 +312,15 @@ def arrange_phonk():
         if st in (0, 6, 10) or (st == 14 and bar % 2 == 0) or (st == 3 and bar % 2):
             add(kick(), t, 1.0); kicks.append(t)
         if st in (4, 12):
-            add(clap(), t, .6); add(snare(), t, .45)
+            add(dark_clap(), t, .7); add(dark_snare(), t, .6)
         if bar % 2 == 1 and st >= 13:  # snare fill
-            add(snare(), t, .2 + (st - 13) * .1)
-        if st % 2 == 0:
-            add(lp(hat(), 9000), t, .18 if st % 4 else .12, pan=.25)
-        if st % 4 == 2:
-            add(lp(hat(open_=True), 8000), t, .14, pan=-.2)
-        if st == 0 and bar % 8 == 0:
-            add(lp(crash(), 7000), t, .4)
+            add(dark_snare(), t, .25 + (st - 13) * .12)
     for a, b in brk:
         add(riser(b - a), a, 1.2)
         n = int((b - a) / s16)
         for j in range(n // 2, n):
-            add(snare(), a + j * s16, .1 + .5 * (j - n // 2) / (n - n // 2))
-        add(boom(), b, 1.0); add(crash(), b, 1.0)
+            add(dark_snare(), a + j * s16, .1 + .6 * (j - n // 2) / (n - n // 2))
+        add(boom(), b, 1.0)
         add(orch_hit([50 + KEY, 57 + KEY, 62 + KEY, 65 + KEY, 69 + KEY]), b, 1.0)
     for e in ev["events"]:
         if e["type"] == "impact":
@@ -323,7 +334,7 @@ def arrange_phonk():
         duck[i:i + dl] = np.minimum(seg, shape[:len(seg)])
     L[:] += DL * duck
     R[:] += DR * duck
-    add(boom(), 0.0, .8); add(crash(), 0.0, .7)
+    add(boom(), 0.0, .8)
     add(orch_hit([50 + KEY, 57 + KEY, 62 + KEY, 65 + KEY, 69 + KEY]), 0.0, .9)
 
 
@@ -379,13 +390,14 @@ if STYLE == "groove":
 add(riser(BAR), end_start - BAR, .7)
 add(boom(), end_start, 1.0)
 
+DARK = STYLE == "phonk"
 for e in ev["events"]:
     if e["type"] == "cut" and e["i"] > 0:
-        add(whoosh(.45), e["t"] - .45, .55)
+        add(lp(whoosh(.45), 2500) if DARK else whoosh(.45), e["t"] - .45, .8 if DARK else .55)
     elif e["type"] == "pop":
-        add(pop(), e["t"], .7)
+        add(low_pop() if DARK else pop(), e["t"], .7)
     elif e["type"] == "pop2":
-        add(pop(), e["t"], .9)
+        add(low_pop() if DARK else pop(), e["t"], .9)
         add(kick(), e["t"], .35)
     elif e["type"] == "impact":
         add(boom(), e["t"], .9)
@@ -402,7 +414,7 @@ for ch in ((0, 1) if muf else ()):
     w = np.clip(np.minimum(x / .05, (1 - x) / .05), 0, 1)
     mix[a:b_, ch] = muff * w + seg * (1 - w)
 if STYLE == "phonk":
-    mix[:, 0] = lp(mix[:, 0], 8000); mix[:, 1] = lp(mix[:, 1], 8000)
+    mix[:, 0] = lp(mix[:, 0], 6000, 4); mix[:, 1] = lp(mix[:, 1], 6000, 4)
 mix = np.tanh(mix * 1.2)
 fade = int(1.2 * SR)
 mix[-fade:] *= np.linspace(1, 0, fade)[:, None]
