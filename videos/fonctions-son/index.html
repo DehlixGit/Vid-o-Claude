@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>10 fonctions = 1 son</title>
+<style>html, body { margin: 0; background: #ebebeb; } canvas { display: block; }</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="build/data.js"></script>
+<script>
+// Desmos-like graph: a dot traces y(x) while you hear the same function as sound.
+const W = 1080, H = 1920;
+const cv = document.getElementById('c'); cv.width = W; cv.height = H;
+const ctx = cv.getContext('2d');
+const D = window.DATA, N = D.sections.length, DUR = D.dur;
+const TOTAL = N * DUR; window.TOTAL = TOTAL;
+const GX0 = 60, GX1 = 1020, CY = 930, SY = 105, YMAX = 4.3;
+const COLS = D.sections[0].env.length;
+const colX = c => GX0 + (c + .5) * (GX1 - GX0) / COLS;
+const Y = v => CY - Math.max(-YMAX, Math.min(YMAX, v)) * SY;
+
+function wrap(str, maxW) {
+  const words = str.split(' '), out = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t; }
+  if (cur) out.push(cur); return out;
+}
+function axes() {
+  ctx.strokeStyle = '#2b2b2b'; ctx.fillStyle = '#2b2b2b'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(30, CY); ctx.lineTo(1040, CY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(1050, CY); ctx.lineTo(1030, CY - 9); ctx.lineTo(1030, CY + 9); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(540, 1400); ctx.lineTo(540, 465); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(540, 452); ctx.lineTo(531, 472); ctx.lineTo(549, 472); ctx.fill();
+  ctx.font = 'italic 40px "Liberation Serif"'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('x', 1052, CY + 32); ctx.fillText('y', 568, 462);
+}
+function render(T) {
+  T = Math.min(Math.max(T, 0), TOTAL - 1e-4);
+  const i = Math.floor(T / DUR), t = T - i * DUR, sec = D.sections[i];
+  ctx.fillStyle = '#ebebeb'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#111'; ctx.font = 'bold 104px "Liberation Sans"'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(`${i + 1}/${N}`, W / 2, 320);
+  axes();
+  // curve up to the dot
+  const upto = Math.min(COLS - 1, Math.floor(t / DUR * COLS));
+  ctx.save(); ctx.beginPath(); ctx.rect(0, CY - YMAX * SY - 4, W, 2 * YMAX * SY + 8); ctx.clip();
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 4.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let c = 0; c <= upto; c++) {
+    const [mn, mx, first, last] = sec.env[c], X = colX(c);
+    if (c === 0) ctx.moveTo(X, Y(first)); else ctx.lineTo(X, Y(first));
+    if (mx - mn > 1e-3) { if (first - mn < mx - first) { ctx.lineTo(X, Y(mn)); ctx.lineTo(X, Y(mx)); } else { ctx.lineTo(X, Y(mx)); ctx.lineTo(X, Y(mn)); } }
+    ctx.lineTo(X, Y(last));
+  }
+  ctx.stroke(); ctx.restore();
+  // the dot
+  const dx = colX(upto), dy = Y(sec.env[upto][3]);
+  ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.beginPath(); ctx.arc(dx, dy, 32, 0, 7); ctx.fill();
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(dx, dy, 13, 0, 7); ctx.fill();
+  // formula
+  ctx.fillStyle = '#262626'; ctx.textAlign = 'center';
+  const long = sec.formula.join(' ').length > 220;
+  ctx.font = `${long ? 27 : 33}px "Liberation Serif"`;
+  let y = 1500;
+  for (const line of sec.formula) for (const l of wrap(line, 980)) { ctx.fillText(l, W / 2, y); y += long ? 38 : 46; }
+}
+window.ready = (async () => { await document.fonts.ready; render(parseFloat(new URLSearchParams(location.search).get('t') || '3')); return true; })();
+</script>
+</body>
+</html>
