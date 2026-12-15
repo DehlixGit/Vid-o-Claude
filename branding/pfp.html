@@ -1,0 +1,27 @@
+<!DOCTYPE html><html><body style="margin:0"><canvas id="c" width="1080" height="1080"></canvas><script>
+const c=document.getElementById('c').getContext('2d'),S=1080,cx=540,cy=540;
+// background: deep night gradient + soft gold halo
+let g=c.createRadialGradient(cx,cy,0,cx,cy,760);g.addColorStop(0,'#1b2350');g.addColorStop(1,'#05070f');c.fillStyle=g;c.fillRect(0,0,S,S);
+g=c.createRadialGradient(cx,cy,0,cx,cy,420);g.addColorStop(0,'rgba(255,190,80,.22)');g.addColorStop(1,'rgba(255,190,80,0)');c.fillStyle=g;c.fillRect(0,0,S,S);
+// neon hourglass
+const T0=250,bot=830,w=200,neck=26;
+function glass(){c.beginPath();
+ c.moveTo(cx-w,T0);c.lineTo(cx+w,T0);
+ c.bezierCurveTo(cx+w,T0+170,cx+neck,cy-70,cx+neck,cy);
+ c.bezierCurveTo(cx+neck,cy+70,cx+w,bot-170,cx+w,bot);
+ c.lineTo(cx-w,bot);
+ c.bezierCurveTo(cx-w,bot-170,cx-neck,cy+70,cx-neck,cy);
+ c.bezierCurveTo(cx-neck,cy-70,cx-w,T0+170,cx-w,T0);c.closePath();}
+// sand (T0 remainder + bottom pile)
+c.save();glass();c.clip();
+c.fillStyle='#ffc94d';c.shadowColor='#ffb020';c.shadowBlur=40;
+c.beginPath();c.moveTo(cx-120,cy-150);c.quadraticCurveTo(cx,cy-110,cx+120,cy-150);c.lineTo(cx+neck,cy);c.lineTo(cx-neck,cy);c.fill();
+c.fillRect(cx-5,cy,10,bot-cy-120);
+c.beginPath();c.moveTo(cx-w-10,bot);c.quadraticCurveTo(cx,bot-260,cx+w+10,bot);c.fill();
+c.restore();
+// outline glow
+c.lineJoin='round';c.strokeStyle='#ffd27a';c.shadowColor='#ffaa20';
+for(const [b,lw,col] of [[60,16,'#ffb02e'],[25,10,'#ffd27a'],[0,4,'#fff6dc']]){c.shadowBlur=b;c.lineWidth=lw;c.strokeStyle=col;glass();c.stroke();}
+// caps
+for(const y of [T0-28,bot+28]){c.shadowBlur=40;c.fillStyle='#fff1cc';c.beginPath();c.roundRect(cx-w-50,y-14,2*(w+50),28,14);c.fill();}
+</script></body></html>
