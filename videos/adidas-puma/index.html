@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Adidas vs Puma</title>
+<style>
+@font-face { font-family: 'Bebas'; src: url('../../assets/fonts/bebas-neue.woff2') format('woff2'); }
+@font-face { font-family: 'Oswald'; font-weight: 700; src: url('../../assets/fonts/oswald-700.woff2') format('woff2'); }
+html, body { margin: 0; background: #000; }
+canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const W = 1080, H = 1920;
+const cv = document.getElementById('c');
+cv.width = W; cv.height = H;
+const ctx = cv.getContext('2d');
+
+// ---------- utils ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const eo = t => 1 - Math.pow(1 - clamp(t), 3);
+const eio = t => { t = clamp(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const back = t => { t = clamp(t); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+function rng(seed) { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => (s = s * 16807 % 2147483647, (s - 1) / 2147483646); }
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+const RED = '#ff5555', GOLD = '#ffc94d', BLUE = '#5fb0ff';
+const C_BLUE = [80, 160, 255], C_RED = [255, 70, 70], C_GOLD = [255, 200, 80], C_WHITE = [255, 255, 255];
+
+// ---------- text ----------
+function fitFont(str, font, size, maxW) {
+  let s = size;
+  ctx.font = `${s}px ${font}`;
+  while (ctx.measureText(str).width > maxW && s > 16) { s -= 2; ctx.font = `${s}px ${font}`; }
+  return s;
+}
+function text(str, x, y, o = {}) {
+  const { font = 'Bebas', size = 80, color = '#fff', align = 'center', ls = 0, alpha = 1, glow = 0, glowColor = null, shadow = true, maxW = 980 } = o;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.letterSpacing = ls + 'px';
+  fitFont(str, font, size, maxW);
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  if (shadow) { ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 5; }
+  ctx.fillStyle = color;
+  ctx.fillText(str, x, y);
+  if (glow) {
+    ctx.shadowOffsetY = 0; ctx.shadowColor = glowColor || color;
+    for (const b of [glow, glow / 2]) { ctx.shadowBlur = b; ctx.fillText(str, x, y); }
+  }
+  ctx.restore();
+}
+function wrap(str, font, size, maxW) {
+  ctx.font = `${size}px ${font}`; ctx.letterSpacing = '1px';
+  const words = str.split(' '), lines = [];
+  let cur = '';
+  for (const w of words) {
+    const test = cur ? cur + ' ' + w : w;
+    if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; } else cur = test;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+// pop-in caption block (line1 white, line2 colored)
+function caption(sc, t) {
+  if (!sc.l1) return;
+  const y0 = sc.capY || 820;
+  const L1 = wrap(sc.l1, 'Bebas', 88, 940), L2 = sc.l2 ? wrap(sc.l2, 'Bebas', 74, 940) : [];
+  let y = y0;
+  const drawLines = (lines, size, color, t0, lh) => {
+    const p = (t - t0) / .32;
+    if (p <= 0) { y += lines.length * lh; return; }
+    const a = eo(p * 1.4), s = lerp(1.22, 1, back(p));
+    for (const ln of lines) {
+      ctx.save(); ctx.translate(W / 2, y); ctx.scale(s, s);
+      text(ln, 0, 0, { size, color, alpha: a, ls: 1, maxW: 960 });
+      ctx.restore();
+      y += lh;
+    }
+  };
+  drawLines(L1, 88, '#fff', sc.t1 ?? .12, 86);
+  y += 6;
+  drawLines(L2, 74, sc.c2 || GOLD, sc.t2 ?? 1.15, 74);
+}
+function flagDE(x, y, w, h) {
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.clip();
+  ['#111', '#dd1c1c', '#ffce00'].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x, y + i * h / 3, w, h / 3 + 1); });
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.stroke();
+}
+function header(sc, t) {
+  const a = eo(t / .3);
+  if (sc.head) text(sc.head, W / 2, 232, { font: 'Oswald', size: 34, ls: 6, color: 'rgba(255,255,255,.9)', alpha: a });
+  if (sc.who) {
+    ctx.save(); ctx.globalAlpha = a;
+    flagDE(70, 280, 58, 40);
+    text(sc.who, 146, 302, { size: 50, align: 'left', ls: 2 });
+    ctx.restore();
+  }
+  if (sc.foot) text(sc.foot, W / 2, sc.footY || 1460, { font: 'Oswald', size: 24, ls: 4, color: 'rgba(255,255,255,.55)', alpha: eo((t - .5) / .4) });
+}
+
+// ---------- scenery ----------
+function sky(stops, horizon = 1300) {
+  const g = ctx.createLinearGradient(0, 0, 0, horizon);
+  stops.forEach(([o, c]) => g.addColorStop(o, c));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, horizon + 2);
+}
+function ground(y = 1300, c1 = '#0e0e13', c2 = '#040405') {
+  const g = ctx.createLinearGradient(0, y, 0, H);
+  g.addColorStop(0, c1); g.addColorStop(1, c2);
+  ctx.fillStyle = g; ctx.fillRect(0, y, W, H - y);
+}
+function stars(n, seed, maxY, t) {
+  const r = rng(seed);
+  ctx.save(); ctx.fillStyle = '#fff';
+  for (let i = 0; i < n; i++) {
+    const x = r() * W, y = r() * maxY, s = r() * 2.2 + .4, ph = r() * 10, b = r();
+    ctx.globalAlpha = (.25 + .55 * b) * (.6 + .4 * Math.sin(t * 2.5 + ph));
+    ctx.beginPath(); ctx.arc(x, y, s, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+function moon(x, y, r) {
+  ctx.save(); ctx.shadowColor = 'rgba(255,255,235,.9)'; ctx.shadowBlur = 70;
+  ctx.fillStyle = '#fffdf0'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.restore();
+}
+function sunDisc(x, y, r) {
+  ctx.save();
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4);
+  g.addColorStop(0, 'rgba(255,190,110,.55)'); g.addColorStop(1, 'rgba(255,150,80,0)');
+  ctx.fillStyle = g; ctx.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+  ctx.fillStyle = '#ffd39a'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function hills(y, color, seed, amp = 40) {
+  const r = rng(seed);
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, y);
+  for (let x = 0; x <= W + 60; x += 60) ctx.lineTo(x, y - amp * (.5 + .5 * Math.sin(x * .006 + seed)) - r() * 10);
+  ctx.lineTo(W, H); ctx.fill();
+}
+function cypress(x, y, h) { ctx.beginPath(); ctx.ellipse(x, y - h / 2, h * .12, h / 2, 0, 0, 7); ctx.fill(); }
+function bgSunset() {
+  sky([[0, '#24194a'], [.45, '#6c3567'], [.78, '#d2604c'], [1, '#f4a04c']]);
+  sunDisc(330, 1235, 70);
+  hills(1270, '#3b2040', 3, 50);
+  ctx.fillStyle = '#25142a'; [120, 160, 860, 905, 950].forEach((x, i) => cypress(x, 1290, 110 + i * 12));
+  ground(1290, '#1a0f1d', '#060408');
+}
+function bgNight(t, seed = 7) {
+  sky([[0, '#050918'], [.6, '#101a40'], [1, '#22336a']]);
+  stars(120, seed, 1200, t);
+  ground(1300, '#0b0d17', '#030306');
+}
+function bgDark(tint = [20, 20, 26]) {
+  sky([[0, '#040405'], [1, rgba(tint, 1)]]);
+  ground(1300, '#0d0d11', '#030304');
+}
+function glowBlob(x, y, r, c, a) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, rgba(c, a)); g.addColorStop(1, rgba(c, 0));
+  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+}
+function spot(x, c, a, floorY = 1300, topW = 40, botW = 440) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.filter = 'blur(16px)';
+  const g = ctx.createLinearGradient(0, 0, 0, floorY);
+  g.addColorStop(0, rgba(c, a)); g.addColorStop(1, rgba(c, a * .3));
+  ctx.fillStyle = g; ctx.beginPath();
+  ctx.moveTo(x - topW, -40); ctx.lineTo(x + topW, -40); ctx.lineTo(x + botW / 2, floorY); ctx.lineTo(x - botW / 2, floorY); ctx.fill();
+  ctx.filter = 'blur(10px)';
+  ctx.fillStyle = rgba(c, a * .8); ctx.beginPath(); ctx.ellipse(x, floorY + 6, botW / 2, 26, 0, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function neon(y, color, w, alpha = 1) {
+  if (w <= 2) return;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.lineCap = 'round';
+  ctx.strokeStyle = color; ctx.shadowColor = color;
+  ctx.shadowBlur = 45; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(W / 2 - w / 2, y); ctx.lineTo(W / 2 + w / 2, y); ctx.stroke();
+  ctx.shadowBlur = 14; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- characters & props ----------
+function person(x, y, h, o = {}) {
+  const { walk = 0, stride = .35, lean = 0, armUp = 0, point = 0, headTilt = 0, face = 1, rim = 'rgba(255,255,255,.6)', fill = '#07070a', alpha = 1, cross = 0 } = o;
+  const u = h / 100;
+  const legA = Math.sin(walk) * stride, armA = -legA * .9;
+  const paint = m => m === 's' ? ctx.stroke() : ctx.fill();
+  const rr = (X, Y, w, hh, r, m) => { ctx.beginPath(); ctx.roundRect(X, Y, w, hh, r); paint(m); };
+  const draw = m => {
+    ctx.save(); ctx.rotate(lean);
+    for (const s of [1, -1]) {
+      ctx.save(); ctx.translate(0, -48 * u); ctx.rotate(legA * s);
+      rr(-4.5 * u, 0, 9 * u, 47 * u, 4 * u, m); rr(-4.5 * u, 43 * u, 14 * u, 6 * u, 3 * u, m);
+      ctx.restore();
+    }
+    rr(-9 * u, -85 * u, 18 * u, 42 * u, 8 * u, m);
+    for (let i = 0; i < 2; i++) {
+      ctx.save(); ctx.translate(0, -80 * u);
+      let a = (i ? -armA : armA);
+      if (i === 0) { a = lerp(a, -2.75, armUp); a = lerp(a, -1.7, point); }
+      if (cross) a = lerp(a, i ? -.9 : -1.2, cross);
+      ctx.rotate(a); rr(-3.5 * u, 0, 7 * u, 37 * u, 3.5 * u, m);
+      ctx.restore();
+    }
+    ctx.save(); ctx.translate(0, -86 * u); ctx.rotate(headTilt);
+    ctx.beginPath(); ctx.arc(1.5 * u, -9.5 * u, 9 * u, 0, 7); paint(m);
+    ctx.restore();
+    ctx.restore();
+  };
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x, y); ctx.scale(face, 1);
+  ctx.strokeStyle = rim; ctx.lineWidth = 5; ctx.lineJoin = 'round'; draw('s');
+  ctx.fillStyle = fill; draw('f');
+  ctx.restore();
+}
+function shoe(x, y, s, o = {}) {
+  const { upper = '#f3f3f3', accent = '#2563eb', sole = '#e6e6e6', laces = '#222', spikes = false, flip = false, glow = null, rot = 0 } = o;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(flip ? -s : s, s);
+  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 60; }
+  ctx.fillStyle = upper; ctx.beginPath();
+  ctx.moveTo(-198, -30); ctx.lineTo(-196, -100); ctx.quadraticCurveTo(-190, -150, -140, -150); ctx.lineTo(-70, -146);
+  ctx.quadraticCurveTo(-40, -140, -20, -118); ctx.lineTo(90, -80); ctx.quadraticCurveTo(170, -66, 196, -30); ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = sole; ctx.beginPath();
+  ctx.moveTo(-202, -34); ctx.lineTo(185, -34); ctx.quadraticCurveTo(214, -30, 207, -10); ctx.quadraticCurveTo(201, 0, 180, 0);
+  ctx.lineTo(-190, 0); ctx.quadraticCurveTo(-207, 0, -205, -17); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(-200, -12, 405, 5);
+  ctx.fillStyle = accent; ctx.beginPath();
+  ctx.moveTo(-198, -34); ctx.lineTo(-196, -100); ctx.quadraticCurveTo(-190, -150, -150, -150); ctx.lineTo(-138, -150);
+  ctx.quadraticCurveTo(-152, -90, -118, -34); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(118, -71); ctx.quadraticCurveTo(176, -62, 196, -34); ctx.lineTo(106, -34); ctx.quadraticCurveTo(96, -56, 118, -71); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(-104, -146, 38, 7, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = laces; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    const px = -38 + i * 26, py = -122 + i * 9.5;
+    ctx.beginPath(); ctx.moveTo(px - 8, py - 5); ctx.lineTo(px + 12, py + 7); ctx.stroke();
+  }
+  ctx.setLineDash([6, 8]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.moveTo(-190, -42); ctx.lineTo(180, -42); ctx.stroke(); ctx.setLineDash([]);
+  if (spikes) { ctx.fillStyle = '#bbb'; for (let i = -150; i <= 150; i += 60) { ctx.beginPath(); ctx.moveTo(i - 8, 0); ctx.lineTo(i, 16); ctx.lineTo(i + 8, 0); ctx.fill(); } }
+  ctx.restore();
+}
+const SHOE_ADI = { upper: '#f2f4f8', accent: '#2563eb', sole: '#e3e6ec', laces: '#1b2a4a' };
+const SHOE_RUDI = { upper: '#17171b', accent: '#e11d2e', sole: '#efefef', laces: '#f5f5f5' };
+
+function factory(x, y, w, h, o = {}) {
+  const { teeth = 5, lit = 1, win = [255, 214, 110], edge = 'rgba(170,195,255,.55)', body = '#121628' } = o;
+  const tw = w / teeth;
+  ctx.save();
+  ctx.fillStyle = body; ctx.strokeStyle = edge; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - h);
+  for (let i = 0; i < teeth; i++) { ctx.lineTo(x + i * tw + tw * .78, y - h - h * .4); ctx.lineTo(x + (i + 1) * tw, y - h); }
+  ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  if (lit > 0) {
+    ctx.shadowColor = rgba(win, 1); ctx.shadowBlur = 30; ctx.fillStyle = rgba(win, .95 * lit);
+    for (let i = 0; i < teeth; i++) for (let k = 0; k < 3; k++) {
+      ctx.fillRect(x + i * tw + tw * .14 + k * tw * .25, y - h * .62, tw * .2, h * .3);
+    }
+  }
+  ctx.restore();
+}
+function house(x, y, w, h, win, lit, seed) {
+  const r = rng(seed);
+  ctx.fillStyle = '#0c0f1e'; ctx.beginPath();
+  ctx.moveTo(x, y); ctx.lineTo(x, y - h); ctx.lineTo(x + w / 2, y - h - w * .45); ctx.lineTo(x + w, y - h); ctx.lineTo(x + w, y); ctx.fill();
+  ctx.save(); ctx.shadowColor = rgba(win, 1); ctx.shadowBlur = 18;
+  for (let i = 0; i < 2; i++) for (let k = 0; k < Math.floor(h / 60); k++) {
+    if (r() < .35) continue;
+    ctx.fillStyle = rgba(win, .9 * lit);
+    ctx.fillRect(x + w * .18 + i * w * .4, y - h + 20 + k * 60, w * .24, 30);
+  }
+  ctx.restore();
+}
+function medal(x, y, r, a = 1) {
+  ctx.save(); ctx.globalAlpha *= a;
+  ctx.fillStyle = '#1d4ed8'; ctx.beginPath(); ctx.moveTo(x - r * .7, y - r * 2.4); ctx.lineTo(x - r * .1, y - r * .6); ctx.lineTo(x - r * .5, y - r * .5); ctx.lineTo(x - r * 1.1, y - r * 2.4); ctx.fill();
+  ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.moveTo(x + r * .7, y - r * 2.4); ctx.lineTo(x + r * .1, y - r * .6); ctx.lineTo(x + r * .5, y - r * .5); ctx.lineTo(x + r * 1.1, y - r * 2.4); ctx.fill();
+  const g = ctx.createRadialGradient(x - r * .3, y - r * .3, r * .1, x, y, r);
+  g.addColorStop(0, '#fff3b0'); g.addColorStop(.5, '#f5c542'); g.addColorStop(1, '#b07d12');
+  ctx.shadowColor = 'rgba(255,200,80,.8)'; ctx.shadowBlur = 30;
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(120,80,10,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, r * .72, 0, 7); ctx.stroke();
+  ctx.restore();
+}
+function plane(x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = '#05060a';
+  ctx.beginPath(); ctx.ellipse(0, 0, 120, 16, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(-50, -70); ctx.lineTo(-25, -70); ctx.lineTo(35, -4); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-10, 4); ctx.lineTo(-40, 40); ctx.lineTo(-20, 40); ctx.lineTo(30, 4); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-100, -4); ctx.lineTo(-125, -40); ctx.lineTo(-110, -40); ctx.lineTo(-85, -4); ctx.fill();
+  ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(-50, -68, 4, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function tomb(x, y, name, dates, a = 1) {
+  ctx.save(); ctx.globalAlpha *= a;
+  const g = ctx.createLinearGradient(0, y - 300, 0, y);
+  g.addColorStop(0, '#5b6684'); g.addColorStop(1, '#262c40');
+  ctx.fillStyle = g; ctx.shadowColor = 'rgba(150,180,255,.35)'; ctx.shadowBlur = 30;
+  ctx.beginPath(); ctx.moveTo(x - 85, y); ctx.lineTo(x - 85, y - 210); ctx.arc(x, y - 210, 85, Math.PI, 0); ctx.lineTo(x + 85, y); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(220,230,255,.7)'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(x, y - 270); ctx.lineTo(x, y - 215); ctx.moveTo(x - 20, y - 250); ctx.lineTo(x + 20, y - 250); ctx.stroke();
+  text(name, x, y - 160, { size: 46, color: '#e8eeff', shadow: false, maxW: 150 });
+  text(dates, x, y - 110, { font: 'Oswald', size: 22, color: '#c3cbe6', shadow: false, maxW: 150 });
+  ctx.restore();
+}
+function ball(x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.shadowColor = 'rgba(255,255,255,.6)'; ctx.shadowBlur = 25;
+  ctx.fillStyle = '#f7f7f7'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = '#16161a';
+  ctx.beginPath(); for (let i = 0; i < 5; i++) { const a = i * 1.2566 - 1.57; ctx.lineTo(Math.cos(a) * r * .32, Math.sin(a) * r * .32); } ctx.fill();
+  for (let k = 0; k < 5; k++) { const a = k * 1.2566 + .63; ctx.beginPath(); ctx.arc(Math.cos(a) * r * .9, Math.sin(a) * r * .9, r * .24, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+function rays(cx, cy, n, rot, c1, c2) {
+  ctx.save(); ctx.fillStyle = c1; ctx.fillRect(0, 0, W, H); ctx.fillStyle = c2;
+  for (let i = 0; i < n; i++) {
+    const a = rot + i * Math.PI * 2 / n, b = a + Math.PI / n;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * 3000, cy + Math.sin(a) * 3000); ctx.lineTo(cx + Math.cos(b) * 3000, cy + Math.sin(b) * 3000); ctx.fill();
+  }
+  ctx.restore();
+}
+function dashedArrow(x1, y1, x2, y2, color, p, both = false) {
+  if (p <= 0) return;
+  const xe = lerp(x1, x2, p), ye = lerp(y1, y2, p);
+  ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 6; ctx.setLineDash([18, 14]);
+  ctx.shadowColor = color; ctx.shadowBlur = 20;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(xe, ye); ctx.stroke(); ctx.setLineDash([]);
+  const head = (hx, hy, ang) => { ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx - Math.cos(ang - .5) * 30, hy - Math.sin(ang - .5) * 30); ctx.lineTo(hx - Math.cos(ang + .5) * 30, hy - Math.sin(ang + .5) * 30); ctx.fill(); };
+  const ang = Math.atan2(y2 - y1, x2 - x1);
+  if (p > .9) { head(x2, y2, ang); if (both) head(x1, y1, ang + Math.PI); }
+  ctx.restore();
+}
+function sparkleBurst(x, y, t, c, n = 14, seed = 3) {
+  if (t < 0 || t > 1) return;
+  const r = rng(seed);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < n; i++) {
+    const a = r() * 6.28, sp = 150 + r() * 250, d = eo(t) * sp;
+    ctx.fillStyle = rgba(c, 1 - t); ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 4 + r() * 4, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---------- scenes ----------
+const SCENES = [
+  { // 1 hook
+    dur: 4.2, l1: "ADIDAS ET PUMA EXISTENT", l2: "À CAUSE D'UN MALENTENDU.", c2: RED, capY: 905, t2: 1.2,
+    draw(t) {
+      ctx.fillStyle = '#040406'; ctx.fillRect(0, 0, W, H);
+      glowBlob(W / 2, 520, 900, C_BLUE, .28); glowBlob(W / 2, 1500, 900, C_RED, .28);
+      const g = eo(t / .7) * 900;
+      neon(150, '#3b82f6', g); neon(230, '#93c5fd', g * .8, .9);
+      neon(1240, '#ef4444', g); neon(1320, '#fb923c', g * .8, .9);
+      // reflective floors
+      ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(0, 690, W, 4); ctx.fillRect(0, 1760, W, 4);
+      const pA = eo((t - .15) / .8), pB = eo((t - .35) / .8);
+      const xa = lerp(-500, 540, pA), xb = lerp(1580, 540, pB);
+      for (const [x, y, c, dir, p] of [[xa, 660, C_BLUE, -1, pA], [xb, 1730, C_RED, 1, pB]]) {
+        ctx.save(); ctx.globalAlpha = (1 - p) * .9 + .15;
+        for (let i = 0; i < 6; i++) { ctx.fillStyle = rgba(c, .5); ctx.fillRect(x + dir * (250 + i * 40), y - 140 + i * 22, dir * (220 - i * 20), 4); }
+        ctx.restore();
+      }
+      shoe(xa, 660, 1.15, { ...SHOE_ADI, glow: 'rgba(80,160,255,.7)' });
+      shoe(xb, 1730, 1.15, { ...SHOE_RUDI, flip: true, glow: 'rgba(255,70,70,.7)' });
+    }
+  },
+  { // 2 meet the brothers
+    dur: 3.6, head: "ALLEMAGNE · 1924", l1: "VOICI ADI ET RUDOLF DASSLER.", l2: "DEUX FRÈRES.", c2: GOLD,
+    draw(t) {
+      bgDark([18, 16, 20]);
+      spot(330, C_RED, .38); spot(540, C_WHITE, .16, 1300, 40, 380); spot(750, C_GOLD, .38);
+      person(380, 1300, 330, { face: 1, rim: 'rgba(255,180,180,.7)' });
+      person(700, 1300, 320, { face: -1, rim: 'rgba(255,225,150,.7)' });
+      const a = eo((t - .9) / .4);
+      text('RUDOLF', 380, 1360, { font: 'Oswald', size: 30, ls: 5, color: '#ff8a8a', alpha: a });
+      text('ADI', 700, 1360, { font: 'Oswald', size: 30, ls: 5, color: '#ffd27a', alpha: a });
+    }
+  },
+  { // 3 laundry
+    dur: 4.2, head: "HERZOGENAURACH · 1924", who: "ADI & RUDOLF", l1: "ILS FABRIQUENT DES CHAUSSURES.", l2: "DANS LA BUANDERIE DE LEUR MÈRE.", c2: GOLD, foot: "GEBRÜDER DASSLER SCHUHFABRIK", footY: 1440,
+    draw(t) {
+      bgSunset();
+      // house
+      ctx.fillStyle = '#140b16';
+      ctx.beginPath(); ctx.moveTo(380, 1300); ctx.lineTo(380, 1110); ctx.lineTo(540, 1010); ctx.lineTo(700, 1110); ctx.lineTo(700, 1300); ctx.fill();
+      ctx.fillRect(630, 1010, 30, 70);
+      ctx.save(); ctx.shadowColor = 'rgba(255,200,110,1)'; ctx.shadowBlur = 40; ctx.fillStyle = '#ffcf7a';
+      ctx.fillRect(440, 1150, 200, 110); ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.rect(440, 1150, 200, 110); ctx.clip();
+      const bob = Math.sin(t * 6) * 3;
+      person(495, 1300 + bob, 150, { face: 1, headTilt: .4, rim: 'rgba(0,0,0,0)', fill: '#3a2414' });
+      person(590, 1300 - bob, 150, { face: -1, headTilt: .35, rim: 'rgba(0,0,0,0)', fill: '#3a2414' });
+      ctx.fillStyle = '#3a2414'; ctx.fillRect(440, 1238, 200, 22);
+      shoe(540, 1238, .16, { upper: '#3a2414', accent: '#3a2414', sole: '#3a2414', laces: '#3a2414' });
+      ctx.restore();
+      ctx.strokeStyle = '#2a1a1d'; ctx.lineWidth = 8; ctx.strokeRect(440, 1150, 200, 110);
+      ctx.beginPath(); ctx.moveTo(540, 1150); ctx.lineTo(540, 1260); ctx.stroke();
+      // clothesline
+      ctx.strokeStyle = '#1a0f1c'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(760, 1300); ctx.lineTo(760, 1100); ctx.moveTo(1010, 1300); ctx.lineTo(1010, 1100); ctx.stroke();
+      ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(760, 1110); ctx.quadraticCurveTo(885, 1135, 1010, 1110); ctx.stroke();
+      ['#e8d9c0', '#9fb8d9', '#d98f8f'].forEach((c, i) => {
+        const x = 800 + i * 70, sw = Math.sin(t * 3 + i) * .08;
+        ctx.save(); ctx.translate(x, 1122); ctx.rotate(sw); ctx.fillStyle = c; ctx.globalAlpha = .85;
+        ctx.fillRect(-24, 0, 48, 60 + i * 6); ctx.restore();
+      });
+    }
+  },
+  { // 4 roles
+    dur: 3.6, head: "L'ATELIER", who: "ADI & RUDOLF", l1: "ADI CRÉE. RUDOLF VEND.", l2: "LE DUO PARFAIT.", c2: GOLD, capY: 860, t2: 1.25,
+    draw(t) {
+      bgDark([24, 20, 18]);
+      spot(540, C_GOLD, .22, 1300, 40, 600);
+      const pa = back((t - .2) / .5), pb = back((t - .45) / .5);
+      const circ = (x, p, c, label, icon) => {
+        if (p <= 0) return;
+        ctx.save(); ctx.translate(x, 560); ctx.scale(p, p);
+        ctx.shadowColor = c; ctx.shadowBlur = 40; ctx.strokeStyle = c; ctx.lineWidth = 7;
+        ctx.fillStyle = 'rgba(20,20,24,.9)'; ctx.beginPath(); ctx.arc(0, 0, 130, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0; icon(); ctx.restore();
+        text(label, x, 735, { font: 'Oswald', size: 28, ls: 4, color: c, alpha: clamp(p) });
+      };
+      circ(300, pa, '#ffcf5a', "ADI · L'ARTISAN", () => {
+        ctx.rotate(-.6); ctx.fillStyle = '#c9a26b'; ctx.fillRect(-10, -20, 20, 110);
+        ctx.fillStyle = '#d9dde3'; ctx.fillRect(-55, -60, 110, 42);
+      });
+      circ(780, pb, '#ff6b6b', "RUDOLF · LE VENDEUR", () => {
+        ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.roundRect(-75, -35, 150, 100, 14); ctx.fill();
+        ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = 12; ctx.beginPath(); ctx.roundRect(-28, -62, 56, 34, 10); ctx.stroke();
+        ctx.fillStyle = '#e0b04a'; ctx.fillRect(-12, 0, 24, 18);
+      });
+      const pp = back((t - 1.25) / .4);
+      if (pp > 0) text('+', 540, 560, { size: 120 * pp, color: GOLD, glow: 30 });
+      person(300, 1300, 260, { face: 1, headTilt: .3 + Math.sin(t * 5) * .05 });
+      person(780, 1300, 260, { face: -1, walk: t * 4, stride: .25, point: eo((t - .6) / .4) });
+    }
+  },
+  { // 5 Owens
+    dur: 4.2, head: "BERLIN · 1936", who: "ADI", l1: "JESSE OWENS COURT EN DASSLER.", l2: "4 MÉDAILLES D'OR.", c2: GOLD, capY: 860, t2: 1.3,
+    draw(t) {
+      sky([[0, '#03040c'], [1, '#0f1a3c']], 1250);
+      // stadium tiers
+      ctx.fillStyle = '#080a16'; ctx.beginPath(); ctx.moveTo(0, 1250); ctx.lineTo(0, 1000); ctx.quadraticCurveTo(540, 900, W, 1000); ctx.lineTo(W, 1250); ctx.fill();
+      const r = rng(11); ctx.fillStyle = 'rgba(255,255,255,.12)';
+      for (let i = 0; i < 260; i++) { const x = r() * W, y = 1000 + r() * 230 - Math.sin(x / W * Math.PI) * 90; ctx.fillRect(x, y, 3, 3); }
+      for (const lx of [120, 960]) {
+        ctx.fillStyle = '#0b0d18'; ctx.fillRect(lx - 6, 480, 12, 560);
+        glowBlob(lx, 470, 260, C_WHITE, .55);
+        ctx.fillStyle = '#fff'; ctx.fillRect(lx - 50, 450, 100, 36);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.filter = 'blur(20px)';
+        ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.beginPath(); ctx.moveTo(lx - 40, 470); ctx.lineTo(lx + 40, 470); ctx.lineTo(540 + (lx - 540) * -.2 + 200, 1300); ctx.lineTo(540 + (lx - 540) * -.2 - 200, 1300); ctx.fill(); ctx.restore();
+      }
+      // track
+      ctx.fillStyle = '#5a1e14'; ctx.fillRect(0, 1250, W, 220);
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3;
+      for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(0, 1262 + i * 44 + i * i * 2); ctx.lineTo(W, 1262 + i * 44 + i * i * 2); ctx.stroke(); }
+      ground(1470, '#0b0b10', '#030304');
+      const x = lerp(-150, 1250, t / 4.2);
+      for (let i = 1; i < 5; i++) person(x - i * 45, 1420, 300, { walk: (t - i * .03) * 14, stride: .75, lean: .18, rim: 'rgba(255,255,255,0)', fill: `rgba(255,220,150,${.12 / i})` });
+      person(x, 1420, 300, { walk: t * 14, stride: .75, lean: .18 });
+      for (let i = 0; i < 4; i++) {
+        const p = back((t - 1.3 - i * .18) / .4);
+        if (p > 0) { ctx.save(); ctx.translate(270 + i * 180, 560); ctx.scale(p, p); medal(0, 0, 58); ctx.restore(); }
+      }
+    }
+  },
+  { // 6 sales
+    dur: 3.6, head: "AVANT LA GUERRE", who: "ADI & RUDOLF", l1: "L'ENTREPRISE EXPLOSE.", l2: "200 000 PAIRES PAR AN.", c2: GOLD, capY: 860, t2: 1.4,
+    draw(t) {
+      rays(540, 560, 18, t * .15, '#0d0f1d', '#141833');
+      const vg = ctx.createRadialGradient(540, 700, 200, 540, 900, 1300); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.9)');
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      const v = Math.round(200000 * eo((t - .2) / 1.6) / 50) * 50;
+      text(String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' '), 540, 540, { size: 190, color: GOLD, glow: 40 });
+      text('PAIRES / AN', 540, 655, { font: 'Oswald', size: 30, ls: 8, color: 'rgba(255,255,255,.75)' });
+      ground(1300, '#0e0e13', '#030304');
+      // stacking boxes
+      let k = 0;
+      for (let row = 0; row < 5; row++) for (let col = 0; col < 7 - row; col++) {
+        const p = eo((t - .2 - k * .045) / .3); k++;
+        if (p <= 0) continue;
+        const bx = 540 - (7 - row) * 62 + col * 124 + 2, by = 1300 - (row + 1) * 62;
+        ctx.save(); ctx.globalAlpha = p; ctx.translate(0, (1 - p) * -200);
+        ctx.fillStyle = (row + col) % 2 ? '#c98a3e' : '#b7782f'; ctx.fillRect(bx, by, 120, 58);
+        ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(bx, by, 120, 10);
+        ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(bx + 40, by + 28, 40, 6);
+        ctx.restore();
+      }
+    }
+  },
+  { // 7 bomb shelter
+    dur: 4.2, head: "1943 · ABRI ANTI-AÉRIEN", who: "ADI", l1: "PENDANT UN BOMBARDEMENT, ADI LÂCHE\u00A0:", l2: "«\u00A0REVOILÀ CES SALES CHIENS.\u00A0»", c2: RED, capY: 790, t2: 1.5, foot: "SELON LA LÉGENDE FAMILIALE", footY: 1560,
+    draw(t) { shelter(t, 7); }
+  },
+  { // 8 misunderstanding
+    dur: 4.2, head: "1943 · ABRI ANTI-AÉRIEN", who: "RUDOLF", l1: "IL PARLAIT DES AVIONS ALLIÉS.", l2: "RUDOLF A CRU QUE C'ÉTAIT LUI.", c2: RED, capY: 790, t2: 1.5,
+    draw(t) { shelter(t, 8); }
+  },
+  { // 9 split
+    dur: 3.6, head: "1948", who: "ADI & RUDOLF", l1: "EN 1948, ILS SE SÉPARENT.", l2: "POUR DE BON.", c2: RED, capY: 600, t2: 1.1, impact: 1.0,
+    draw(t) {
+      bgNight(t, 21);
+      const p = eio((t - 1.0) / .6), dx = p * 70;
+      const crackX = y => 540 + Math.sin(y * .05) * 18 + Math.sin(y * .013) * 25;
+      const scene = () => {
+        factory(150, 1300, 780, 230, { teeth: 6, lit: 1 - p * .4 });
+        text('GEBRÜDER DASSLER', 540, 880, { size: 92, color: '#fff2c4', glow: 30, glowColor: 'rgba(255,210,110,.9)', ls: 3, shadow: false });
+      };
+      if (p <= 0) { scene(); }
+      else {
+        for (const side of [-1, 1]) {
+          ctx.save(); ctx.beginPath();
+          ctx.moveTo(side < 0 ? 0 : W, 0);
+          for (let y = 0; y <= H; y += 20) ctx.lineTo(crackX(y) + side * 0, y);
+          ctx.lineTo(side < 0 ? 0 : W, H); ctx.closePath(); ctx.clip();
+          ctx.translate(side * dx, side * p * 8); ctx.rotate(side * p * .015);
+          scene(); ctx.restore();
+        }
+        ctx.save(); ctx.strokeStyle = 'rgba(255,60,60,' + (1 - p * .3) + ')'; ctx.shadowColor = '#ff3030'; ctx.shadowBlur = 50; ctx.lineWidth = 8 + 10 * (1 - p);
+        ctx.beginPath(); for (let y = 800; y <= 1300; y += 20) ctx.lineTo(crackX(y), y); ctx.stroke(); ctx.restore();
+      }
+      ctx.save(); ctx.globalAlpha = clamp(1 - (t - 1) * 3); if (t > .95 && t < 1.35) { ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(0, 0, W, H); } ctx.restore();
+      person(270 - dx, 1300, 230, { face: -1, cross: eo((t - 1.2) / .4), rim: 'rgba(255,150,150,.7)' });
+      person(810 + dx, 1300, 230, { face: 1, cross: eo((t - 1.2) / .4), rim: 'rgba(150,200,255,.7)' });
+      text('RUDOLF', 270 - dx, 1360, { font: 'Oswald', size: 26, ls: 5, color: '#ff8a8a' });
+      text('ADI', 810 + dx, 1360, { font: 'Oswald', size: 26, ls: 5, color: '#8fc4ff' });
+    }
+  },
+  { // 10 adidas
+    dur: 3.6, head: "1949", who: "ADI", l1: "ADI LANCE SA MARQUE.", l2: "ADI + DASSLER = ADIDAS.", c2: BLUE, capY: 860, t2: 1.2, impact: 1.25,
+    draw(t) {
+      bgNight(t, 33);
+      glowBlob(540, 560, 600, C_BLUE, .25 * eo((t - 1.2) / .5));
+      const p = eio((t - .9) / .6);
+      ctx.font = '170px Bebas'; ctx.letterSpacing = '4px';
+      const wA = ctx.measureText('ADI').width, wS = ctx.measureText(' ').width, wD = ctx.measureText('DAS').width, wL = ctx.measureText('SLER').width;
+      const x0 = 540 - (wA + wS + wD + wL) / 2, x1 = 540 - (wA + wD) / 2;
+      const ax = lerp(x0, x1, p), dx = lerp(x0 + wA + wS, x1 + wA, p);
+      const glow = 50 * eo((t - 1.3) / .4);
+      const col = p > .9 ? '#e6f2ff' : '#fff';
+      const a0 = eo(t / .4);
+      text('ADI', ax, 560, { size: 170, align: 'left', ls: 4, color: col, glow, glowColor: '#3b8cff', alpha: a0, maxW: 2000 });
+      text('DAS', dx, 560, { size: 170, align: 'left', ls: 4, color: col, glow, glowColor: '#3b8cff', alpha: a0, maxW: 2000 });
+      text('SLER', dx + wD, 560 + p * 60, { size: 170, align: 'left', ls: 4, color: '#fff', alpha: a0 * (1 - p), maxW: 2000 });
+      sparkleBurst(540, 560, (t - 1.45) / .8, C_BLUE, 22, 5);
+      factory(120, 1300, 520, 180, { teeth: 4, win: [140, 200, 255], edge: 'rgba(120,180,255,.6)' });
+      person(820, 1300, 280, { face: -1, armUp: eo((t - 1.3) / .4), rim: 'rgba(150,200,255,.8)' });
+    }
+  },
+  { // 11 puma
+    dur: 4.2, head: "1948", who: "RUDOLF", l1: "RUDOLF FONDE «\u00A0RUDA\u00A0».", l2: "PUIS IL LA RENOMME PUMA.", c2: RED, capY: 830, t2: 1.6, impact: 1.65,
+    draw(t) {
+      bgDark([40, 8, 12]);
+      glowBlob(540, 560, 700, C_RED, .28);
+      const flip = t > 1.65;
+      const flick = t > 1.4 && t < 1.65 ? (Math.sin(t * 90) > 0 ? .25 : 1) : 1;
+      if (!flip) {
+        text('RUDA', 540, 560, { size: 190, ls: 10, color: '#ffe1e1', glow: 45, glowColor: '#ff2a2a', alpha: eo(t / .4) * flick });
+        text('RU(DOLF) + DA(SSLER)', 540, 690, { font: 'Oswald', size: 28, ls: 5, color: 'rgba(255,200,200,.8)', alpha: eo((t - .4) / .4) * flick });
+      } else {
+        const s = lerp(1.25, 1, back((t - 1.65) / .35));
+        ctx.save(); ctx.translate(540, 560); ctx.scale(s, s);
+        text('PUMA', 0, 0, { size: 190, ls: 10, color: '#ffe8e8', glow: 55, glowColor: '#ff2a2a' });
+        ctx.restore();
+        // claw marks
+        const cp = eo((t - 1.75) / .25);
+        ctx.save(); ctx.strokeStyle = 'rgba(255,90,90,.9)'; ctx.shadowColor = '#ff2020'; ctx.shadowBlur = 25; ctx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+          const sx = 760 + i * 50, sy = 420, ex = 640 + i * 50, ey = 720;
+          ctx.lineWidth = 12 - i * 2; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(lerp(sx, ex, cp), lerp(sy, ey, cp)); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      sparkleBurst(540, 560, (t - 1.65) / .8, C_RED, 22, 9);
+      factory(440, 1300, 520, 180, { teeth: 4, win: [255, 120, 110], edge: 'rgba(255,120,120,.6)', body: '#1c0d12' });
+      person(250, 1300, 280, { face: 1, cross: 1, rim: 'rgba(255,150,150,.8)' });
+    }
+  },
+  { // 12 river
+    dur: 4.2, head: "HERZOGENAURACH", who: "ADI & RUDOLF", l1: "UNE RIVIÈRE COUPE LA VILLE.", l2: "UNE RIVE ADIDAS. UNE RIVE PUMA.", c2: GOLD, capY: 450, t2: 1.4,
+    draw(t) {
+      bgNight(t, 45);
+      ctx.fillStyle = '#080a14'; ctx.fillRect(0, 1150, W, H - 1150);
+      // river (perspective)
+      const g = ctx.createLinearGradient(0, 1150, 0, H); g.addColorStop(0, '#1d3a7a'); g.addColorStop(1, '#0a1838');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(505, 1150); ctx.lineTo(575, 1150); ctx.lineTo(860, H); ctx.lineTo(220, H); ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.moveTo(505, 1150); ctx.lineTo(575, 1150); ctx.lineTo(860, H); ctx.lineTo(220, H); ctx.clip();
+      ctx.strokeStyle = 'rgba(170,210,255,.35)'; ctx.lineWidth = 3;
+      for (let i = 0; i < 14; i++) {
+        const q = ((i / 14) + t * .12) % 1, y = 1150 + q * q * 770, hw = lerp(35, 320, q * q);
+        ctx.beginPath(); ctx.moveTo(540 - hw * .5 + Math.sin(i * 3 + t * 2) * 20, y); ctx.lineTo(540 + hw * .3 + Math.sin(i * 3 + t * 2) * 20, y); ctx.stroke();
+      }
+      ctx.restore();
+      text('AURACH', 540, 1640, { font: 'Oswald', size: 34, ls: 14, color: 'rgba(200,225,255,.55)', shadow: false });
+      const lb = 1 * eo((t - .2) / .5), rb = eo((t - .35) / .5);
+      [[20, 130, 260], [160, 110, 200], [280, 140, 300], [410, 90, 180]].forEach(([x, w, h], i) => house(x, 1150, w, h, [140, 200, 255], lb, 50 + i));
+      [[580, 90, 190], [680, 140, 290], [830, 110, 220], [950, 120, 260]].forEach(([x, w, h], i) => house(x, 1150, w, h, [255, 120, 100], rb, 70 + i));
+      const la = eo((t - 1.4) / .4);
+      ctx.save(); ctx.globalAlpha = la;
+      text('ADIDAS', 240, 700, { size: 110, color: '#dcecff', glow: 40, glowColor: '#3b8cff', ls: 4 });
+      text('PUMA', 840, 700, { size: 110, color: '#ffe3e3', glow: 40, glowColor: '#ff3030', ls: 4 });
+      text('▼', 240, 775, { size: 40, color: BLUE, shadow: false }); text('▼', 840, 775, { size: 40, color: RED, shadow: false });
+      ctx.restore();
+    }
+  },
+  { // 13 bent necks
+    dur: 4.8, head: "LA VILLE DES «\u00A0COUS TORDUS\u00A0»", who: "HERZOGENAURACH", l1: "ICI, ON REGARDE TES PIEDS...", l2: "...AVANT DE DÉCIDER SI ON TE PARLE.", c2: GOLD, capY: 560, t2: 1.6,
+    draw(t) {
+      bgSunset();
+      ctx.fillStyle = 'rgba(10,5,20,.35)'; ctx.fillRect(0, 0, W, H);
+      const tilt = eio((t - .5) / .6) * .55;
+      person(400, 1300, 420, { face: 1, headTilt: tilt });
+      person(690, 1300, 420, { face: -1, headTilt: tilt });
+      const p = eo((t - 1.1) / .5);
+      dashedArrow(420, 880, 670, 1290, 'rgba(255,220,140,.9)', p);
+      dashedArrow(670, 880, 425, 1290, 'rgba(255,220,140,.9)', eo((t - 1.3) / .5));
+      const gp = eo((t - 1.6) / .4);
+      if (gp > 0) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        glowBlob(408, 1296, 90, C_BLUE, .9 * gp); glowBlob(682, 1296, 90, C_RED, .9 * gp);
+        ctx.restore();
+        text('ADIDAS ?', 330, 1370, { font: 'Oswald', size: 28, ls: 4, color: BLUE, alpha: gp });
+        text('PUMA ?', 760, 1370, { font: 'Oswald', size: 28, ls: 4, color: RED, alpha: gp });
+      }
+    }
+  },
+  { // 14 cemetery
+    dur: 4.8, head: "CIMETIÈRE DE HERZOGENAURACH", who: "ADI & RUDOLF", l1: "ILS NE SE SONT JAMAIS RÉCONCILIÉS.", l2: "ENTERRÉS AUX DEUX BOUTS DU MÊME CIMETIÈRE.", c2: GOLD, capY: 640, t2: 1.6,
+    draw(t) {
+      bgNight(t, 61);
+      moon(840, 430, 48);
+      // fence
+      ctx.strokeStyle = '#151a2c'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(0, 1210); ctx.lineTo(W, 1210); ctx.moveTo(0, 1250); ctx.lineTo(W, 1250); ctx.stroke();
+      for (let x = 10; x < W; x += 34) { ctx.beginPath(); ctx.moveTo(x, 1300); ctx.lineTo(x, 1190); ctx.stroke(); }
+      tomb(175, 1330, 'RUDOLF', '1898 – 1974', eo((t - .2) / .5));
+      tomb(905, 1330, 'ADI', '1900 – 1978', eo((t - .5) / .5));
+      // fog
+      ctx.save(); ctx.filter = 'blur(30px)';
+      for (let i = 0; i < 6; i++) { ctx.fillStyle = 'rgba(180,200,255,.07)'; ctx.beginPath(); ctx.ellipse(((i * 260 + t * 40) % 1500) - 200, 1330 + (i % 2) * 40, 260, 50, 0, 0, 7); ctx.fill(); }
+      ctx.restore();
+      ground(1330, '#0a0c16', '#030306');
+      dashedArrow(290, 1420, 790, 1420, 'rgba(255,210,120,.9)', eo((t - 1.7) / .6), true);
+      text('LE PLUS LOIN POSSIBLE', 540, 1480, { font: 'Oswald', size: 26, ls: 5, color: 'rgba(255,220,150,.85)', alpha: eo((t - 2.2) / .4) });
+    }
+  },
+  { // 15 2009 match
+    dur: 4.2, head: "SEPTEMBRE 2009", who: "ADIDAS × PUMA", l1: "60 ANS PLUS TARD, LES DEUX MARQUES...", l2: "...JOUENT UN MATCH POUR FAIRE LA PAIX.", c2: GOLD, capY: 640, t2: 1.5,
+    draw(t) {
+      rays(540, 900, 22, t * .25, '#0e2a12', '#18451c');
+      const vg = ctx.createRadialGradient(540, 900, 200, 540, 900, 1100); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.85)');
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      // pitch
+      const pg = ctx.createLinearGradient(0, 1150, 0, H); pg.addColorStop(0, '#1f6b2a'); pg.addColorStop(1, '#0c2e12');
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.moveTo(140, 1150); ctx.lineTo(940, 1150); ctx.lineTo(1200, H); ctx.lineTo(-120, H); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(140, 1150); ctx.lineTo(940, 1150); ctx.lineTo(1200, H); ctx.moveTo(140, 1150); ctx.lineTo(-120, H); ctx.moveTo(540, 1150); ctx.lineTo(540, H); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(540, 1480, 230, 90, 0, 0, 7); ctx.stroke();
+      // kick loop
+      const per = 1.2, ph = (t % per) / per, dir = Math.floor(t / per) % 2;
+      const xA = 330, xB = 750, bx = dir ? lerp(xB, xA, ph) : lerp(xA, xB, ph), by = 1390 - Math.sin(ph * Math.PI) * 330;
+      const kickA = dir === 0 ? Math.max(0, 1 - ph * 6) : Math.max(0, (ph - .85) * 6);
+      const kickB = dir === 1 ? Math.max(0, 1 - ph * 6) : Math.max(0, (ph - .85) * 6);
+      shoe(220, 1440, .62, { ...SHOE_ADI, rot: -kickA * .35, glow: 'rgba(80,160,255,.6)' });
+      shoe(860, 1440, .62, { ...SHOE_RUDI, flip: true, rot: kickB * .35, glow: 'rgba(255,70,70,.6)' });
+      ball(bx, by, 42, t * 6);
+      ctx.save(); ctx.globalAlpha = .35; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(bx, 1440, 40 - Math.sin(ph * Math.PI) * 15, 9, 0, 0, 7); ctx.fill(); ctx.restore();
+    }
+  },
+  { // 16 moral
+    dur: 4.2, head: "LA MORALE DE L'HISTOIRE", who: "ADI & RUDOLF", l1: "NE VEXE JAMAIS TON FRÈRE.", l2: "IL POURRAIT CRÉER PUMA.", c2: RED, capY: 820, t2: 1.5,
+    draw(t) {
+      bgSunset();
+      const s = eio((t - .3) / 1.5) * 60;
+      person(480 - s, 1300, 300, { face: -1, cross: 1, rim: 'rgba(150,200,255,.7)' });
+      person(600 + s, 1300, 300, { face: 1, cross: 1, rim: 'rgba(255,150,150,.7)' });
+      shoe(220, 1420, .4, { ...SHOE_ADI });
+      shoe(860, 1420, .4, { ...SHOE_RUDI, flip: true });
+    }
+  },
+  { // 17 end card
+    dur: 4.8, end: true,
+    draw(t) {
+      bgDark([16, 16, 30]);
+      glowBlob(540, 1250, 700, [120, 60, 140], .25);
+      const a = eo(t / .5);
+      text('ADI & RUDOLF', 540, 470, { size: 150, alpha: a, glow: 25, glowColor: 'rgba(255,255,255,.5)', ls: 3 });
+      text('DASSLER', 540, 610, { size: 150, color: GOLD, alpha: a, glow: 35, glowColor: 'rgba(255,190,60,.8)', ls: 6 });
+      text('RUDOLF 1898–1974  ·  ADI 1900–1978', 540, 720, { font: 'Oswald', size: 30, ls: 4, color: 'rgba(255,255,255,.85)', alpha: eo((t - .3) / .4) });
+      text('PUMA 1948  ·  ADIDAS 1949  ·  UNE RIVIÈRE ENTRE LES DEUX', 540, 775, { font: 'Oswald', size: 24, ls: 3, color: 'rgba(255,255,255,.6)', alpha: eo((t - .5) / .4) });
+      const g = eo((t - .3) / .7) * 860;
+      neon(1000, '#3b82f6', g); neon(1360, '#ef4444', g);
+      const pa = eo((t - .4) / .7);
+      shoe(lerp(-300, 330, pa), 1260, .62, { ...SHOE_ADI, glow: 'rgba(80,160,255,.6)' });
+      shoe(lerp(1380, 750, pa), 1260, .62, { ...SHOE_RUDI, flip: true, glow: 'rgba(255,70,70,.6)' });
+      const ca = eo((t - 1.2) / .5);
+      text("SI TU ES ARRIVÉ JUSQU'ICI, ABONNE-TOI", 540, 1530, { font: 'Oswald', size: 26, ls: 3, color: 'rgba(255,255,255,.8)', alpha: ca });
+      text('ET DIS-MOI QUELLE RIVALITÉ TU VEUX VOIR ENSUITE.', 540, 1572, { font: 'Oswald', size: 26, ls: 3, color: 'rgba(255,255,255,.8)', alpha: ca });
+    }
+  },
+];
+
+function shelter(t, which) {
+  sky([[0, '#05050c'], [1, '#1a0d18']], 1020);
+  // searchlights
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.filter = 'blur(10px)';
+  for (const [bx, sp, ph] of [[200, .5, 0], [880, .4, 2]]) {
+    const a = -Math.PI / 2 + Math.sin(t * sp + ph) * .5;
+    ctx.fillStyle = 'rgba(220,230,255,.13)'; ctx.beginPath(); ctx.moveTo(bx, 1020);
+    ctx.lineTo(bx + Math.cos(a - .06) * 1400, 1020 + Math.sin(a - .06) * 1400); ctx.lineTo(bx + Math.cos(a + .06) * 1400, 1020 + Math.sin(a + .06) * 1400); ctx.fill();
+  }
+  ctx.restore();
+  const T = t + (which === 8 ? 4.2 : 0);
+  for (const [off, y, s] of [[0, 440, .9], [1.3, 520, .7], [2.4, 400, .6]]) plane(lerp(1300, -300, ((T * .12 + off * .3) % 1.4) / 1.4), y, s);
+  // ground & bunker
+  ctx.fillStyle = '#120b08'; ctx.fillRect(0, 1020, W, H - 1020);
+  ctx.fillStyle = '#1e140f'; ctx.fillRect(120, 1100, 840, 420);
+  ctx.strokeStyle = '#3a2a20'; ctx.lineWidth = 3;
+  for (let y = 1130; y < 1520; y += 50) { ctx.beginPath(); ctx.moveTo(120, y); ctx.lineTo(960, y); ctx.stroke(); }
+  const flick = .75 + .25 * Math.sin(T * 23) * Math.sin(T * 7.3);
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(540, 1100); ctx.lineTo(540, 1180); ctx.stroke();
+  glowBlob(540, 1195, 380, [255, 190, 110], .45 * flick);
+  ctx.fillStyle = `rgba(255,230,170,${flick})`; ctx.beginPath(); ctx.arc(540, 1195, 14, 0, 7); ctx.fill();
+  // alarm pulse
+  const pulse = (Math.sin(T * 5) * .5 + .5) * .16;
+  ctx.fillStyle = `rgba(255,20,30,${pulse})`; ctx.fillRect(0, 0, W, H);
+  const adiX = 370, rudiX = which === 7 ? lerp(1000, 760, eo(t / 1.2)) : 760;
+  if (which === 7) {
+    person(adiX, 1500, 250, { face: 1, armUp: eo((t - 1.3) / .4) * .9, rim: 'rgba(150,200,255,.7)' });
+    person(rudiX, 1500, 250, { face: -1, walk: t < 1.2 ? t * 9 : 0, stride: t < 1.2 ? .35 : 0, rim: 'rgba(255,150,150,.7)' });
+  } else {
+    person(adiX, 1500, 250, { face: 1, armUp: .9, rim: 'rgba(150,200,255,.7)' });
+    const ang = eo((t - 1.5) / .3);
+    person(rudiX, 1500, 250, { face: -1, cross: ang, rim: `rgba(255,${150 - ang * 100},${150 - ang * 100},.9)` });
+    dashedArrow(adiX + 40, 1180, 600, 640, 'rgba(160,210,255,.9)', eo((t - .2) / .6));
+    text('✈ AVIONS', 690, 600, { font: 'Oswald', size: 30, ls: 4, color: BLUE, alpha: eo((t - .7) / .3) });
+    if (ang > 0) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glowBlob(rudiX, 1380, 220, C_RED, .5 * ang); ctx.restore();
+      const s = back((t - 1.6) / .35);
+      if (s > 0) { ctx.save(); ctx.translate(rudiX, 1160); ctx.scale(s, s); text('?!', 0, 0, { size: 110, color: RED, glow: 30 }); ctx.restore(); }
+    }
+  }
+  sparkleBurst(370, 1170, which === 7 ? (t - 1.5) / .6 : -1, C_RED, 10, 4);
+}
+
+// ---------- timeline ----------
+let acc = 0;
+const TL = SCENES.map(s => { const o = { s, start: acc }; acc += s.dur; return o; });
+const TOTAL = acc;
+
+function events() {
+  const ev = [];
+  TL.forEach(({ s, start }, i) => {
+    ev.push({ type: 'cut', t: start, i });
+    if (s.l1) ev.push({ type: 'pop', t: start + (s.t1 ?? .12) });
+    if (s.l2) ev.push({ type: 'pop2', t: start + (s.t2 ?? 1.15) });
+    if (s.impact) ev.push({ type: 'impact', t: start + s.impact });
+  });
+  return { total: TOTAL, events: ev, scenes: TL.map(x => ({ start: x.start, dur: x.s.dur, l1: x.s.l1, l2: x.s.l2 })) };
+}
+
+function render(T) {
+  T = Math.min(T, TOTAL - 1e-3);
+  let k = TL.length - 1;
+  for (let i = 0; i < TL.length; i++) if (T < TL[i].start + TL[i].s.dur) { k = i; break; }
+  const { s, start } = TL[k], t = T - start;
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  // camera: cut punch-in + slow push
+  const z = 1 + .035 * (t / s.dur) + .06 * (1 - eo(t / .25));
+  ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2, -H / 2);
+  s.draw(t);
+  ctx.restore();
+  // vignette
+  const vg = ctx.createRadialGradient(W / 2, H / 2, 500, W / 2, H / 2, 1250);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  header(s, t);
+  caption(s, t);
+  // cut flash
+  const f = 1 - t / .12;
+  if (f > 0 && k > 0) { ctx.fillStyle = `rgba(255,255,255,${.18 * f})`; ctx.fillRect(0, 0, W, H); }
+  // global fade in/out
+  const fo = Math.max(clamp(1 - T / .25), clamp((T - (TOTAL - .6)) / .6));
+  if (fo > 0) { ctx.fillStyle = `rgba(0,0,0,${fo})`; ctx.fillRect(0, 0, W, H); }
+}
+
+window.ready = (async () => {
+  await document.fonts.load('80px Bebas'); await document.fonts.load('700 30px Oswald');
+  await document.fonts.ready;
+  const q = new URLSearchParams(location.search);
+  render(parseFloat(q.get('t') || '2'));
+  return true;
+})();
+</script>
+</body>
+</html>
