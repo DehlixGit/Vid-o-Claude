@@ -13,7 +13,7 @@ second line, a location · year header, and an original beat underneath.
 ## Build
 
 ```bash
-./videos/adidas-puma/build.sh
+./tools/build.sh videos/adidas-puma
 ```
 
 Needs Node + Playwright (Chromium), Python 3 with numpy and scipy, and ffmpeg.

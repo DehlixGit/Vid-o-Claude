@@ -1,6 +1,7 @@
 """Original soundtrack synthesized from scratch: 100 BPM dark trap/pop beat,
 plus whooshes on cuts, pops on caption reveals and booms on impacts.
-Usage: python3 music.py events.json out.wav
+Usage: python3 tools/music.py events.json out.wav [semitones]
+Scenes flagged `muffle` get a low-passed mix and a distant siren.
 """
 import json
 import sys
@@ -15,6 +16,7 @@ BEAT = 60 / BPM
 rng = np.random.default_rng(7)
 
 ev = json.load(open(sys.argv[1]))
+KEY = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 TOTAL = ev["total"] + 1.0
 N = int(TOTAL * SR)
 L = np.zeros(N)
@@ -135,11 +137,13 @@ def siren(dur):
 
 # ---------- arrangement ----------
 # A minor: Am - F - C - G (one bar each)
-CHORDS = [(57, [57, 60, 64]), (53, [53, 57, 60]), (48, [55, 60, 64]), (55, [55, 59, 62])]
+CHORDS = [(r + KEY, [m + KEY for m in c]) for r, c in
+          [(57, [57, 60, 64]), (53, [53, 57, 60]), (48, [55, 60, 64]), (55, [55, 59, 62])]]
 BAR = 4 * BEAT
 scenes = ev["scenes"]
 end_start = scenes[-1]["start"]
-shelter = (scenes[6]["start"], scenes[8]["start"])   # bomb shelter scenes: filtered, siren
+muf = [e for e in ev["events"] if e["type"] == "muffle"]
+shelter = (muf[0]["t"], muf[-1]["t"] + muf[-1]["d"]) if muf else (-1, -1)
 nbars = int(np.ceil(TOTAL / BAR))
 
 for b in range(nbars):
@@ -172,7 +176,8 @@ for b in range(nbars):
     if b % 4 == 3:  # little kick fill
         add(kick(), t0 + 3.5 * BEAT, .6)
 
-add(siren(shelter[1] - shelter[0]), shelter[0], 1.0)
+if muf:
+    add(siren(shelter[1] - shelter[0]), shelter[0], 1.0)
 add(riser(BAR), scenes[1]["start"] - BAR, .9)
 add(riser(BAR), end_start - BAR, .7)
 add(boom(), end_start, 1.0)
@@ -193,7 +198,7 @@ mix = np.stack([L, R], 1)
 mix[:, 0] = hp(mix[:, 0], 30); mix[:, 1] = hp(mix[:, 1], 30)
 # muffle the bomb-shelter section (we hear the beat "through the walls")
 a, b_ = int(shelter[0] * SR), int(shelter[1] * SR)
-for ch in (0, 1):
+for ch in ((0, 1) if muf else ()):
     seg = mix[a:b_, ch]
     muff = lp(seg, 700)
     x = np.linspace(0, 1, len(seg))
