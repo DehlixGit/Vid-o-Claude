@@ -72,6 +72,7 @@ function caption(sc, t) {
   drawLines(L2, 74, sc.c2 || GOLD, sc.t2 ?? 1.15, 74);
 }
 const FLAGS = {
+  jp(x, y, w, h) { ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#bc002d'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, h * .3, 0, 7); ctx.fill(); },
   de(x, y, w, h) { ['#111', '#dd1c1c', '#ffce00'].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x, y + i * h / 3, w, h / 3 + 1); }); },
   au(x, y, w, h) {
     ctx.fillStyle = '#012169'; ctx.fillRect(x, y, w, h);
@@ -359,9 +360,10 @@ function events() {
     if (s.l1) ev.push({ type: 'pop', t: start + (s.t1 ?? .12) });
     if (s.l2) ev.push({ type: 'pop2', t: start + (s.t2 ?? 1.15) });
     if (s.impact) ev.push({ type: 'impact', t: start + s.impact });
+    if (s.breakdown) ev.push({ type: 'breakdown', t: start, d: s.dur });
     if (s.muffle) ev.push({ type: 'muffle', t: start, d: s.dur });
   });
-  return { total: TOTAL, events: ev, scenes: TL.map(x => ({ start: x.start, dur: x.s.dur, l1: x.s.l1, l2: x.s.l2 })) };
+  return { total: TOTAL, bpm: window.BPM || 100, events: ev, scenes: TL.map(x => ({ start: x.start, dur: x.s.dur, l1: x.s.l1, l2: x.s.l2 })) };
 }
 
 function render(T) {
