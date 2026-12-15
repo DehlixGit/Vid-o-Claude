@@ -10,6 +10,10 @@ second line, a location · year header, and an original beat underneath.
 | --- | --- | --- |
 | `videos/adidas-puma` | Adidas vs Puma: two brothers, one misunderstanding, one town split in two | ~70 s |
 
+## Rules
+
+- Every video lasts between **1:00 and 1:10** (`tools/build.sh` refuses anything else).
+
 ## Build
 
 ```bash
