@@ -251,7 +251,7 @@ def choir(ms, dur):
         for d in (-.007, -.002, .003, .008):
             x += 2 * ((np.cumsum(np.full(n, midi(m) * (1 + d)) * vib) / SR) % 1) - 1
     x /= len(ms) * 4
-    y = bp(x, 550, 1250) + .45 * bp(x, 2300, 3100) + .5 * lp(x, 450)
+    y = bp(x, 550, 1250) + .15 * bp(x, 2300, 3100) + .6 * lp(x, 450)
     a = np.minimum(1, t / .45) * np.minimum(1, np.maximum(0, dur - t) / .4)
     return y * a * .9
 
@@ -269,7 +269,7 @@ def arrange_phonk():
     chords = [(r + KEY, [m + KEY for m in c]) for r, c in chords]
     bell = [{0: 0, 3: 3, 6: 1, 8: 0, 10: -5, 12: 0, 14: 3},
             {0: 5, 3: 3, 6: 1, 8: 0, 10: 1, 12: 3, 14: -2}]
-    bass_pat = [(0, 0, 6, None), (7, 0, 2, None), (10, 12, 3, 0), (14, 0, 2, 12)]
+    bass_pat = [(0, 0, 3, None), (3, 0, 2, None), (6, 12, 2, 0), (8, 0, 2, 12), (10, 0, 2, None), (11, 12, 2, 0), (14, 7, 2, 0)]
     s16 = BEAT / 4
     brk = [(e["t"], e["t"] + e["d"]) for e in ev["events"] if e["type"] == "breakdown"]
     in_brk = lambda t: any(a <= t < b - 1e-6 for a, b in brk)
@@ -283,8 +283,8 @@ def arrange_phonk():
             add(choir(ch + [ch[0] - 12], BAR + .35), t, .55 if not outro else 1.1, duck=True)
         note = bell[bar % 2].get(st)
         if note is not None:
-            c = cowbell(74 + KEY + note)
-            add(lp(c, 1400) if (outro or quiet) else c, t, .9, pan=.2, duck=True)
+            c = lp(cowbell(62 + KEY + note), 2600)
+            add(lp(c, 1200) if (outro or quiet) else c, t, 1.25, pan=.15, duck=True)
         if outro or quiet:
             if outro and st == 0:
                 add(b808(root - 24, BAR * .9), t, .6)
@@ -292,18 +292,18 @@ def arrange_phonk():
         for s0, off, ln, gl in bass_pat:
             if st == s0:
                 add(b808(root - 24 + off, ln * s16, None if gl is None else root - 24 + gl), t, .85)
-        if st in (0, 10) or (st == 7 and bar % 2):
+        if st in (0, 6, 10) or (st == 14 and bar % 2 == 0) or (st == 3 and bar % 2):
             add(kick(), t, 1.0); kicks.append(t)
-        if st == 8:
+        if st in (4, 12):
             add(clap(), t, .6); add(snare(), t, .45)
+        if bar % 2 == 1 and st >= 13:  # snare fill
+            add(snare(), t, .2 + (st - 13) * .1)
         if st % 2 == 0:
-            add(hat(), t, .3 if st % 4 else .2, pan=.25)
-        if st == 6:
-            add(hat(open_=True), t, .25, pan=-.2)
-        if bar % 2 == 1 and st >= 13:  # 32nd-note hat roll
-            add(hat(), t + s16 / 2, .25, pan=.25)
+            add(lp(hat(), 9000), t, .18 if st % 4 else .12, pan=.25)
+        if st % 4 == 2:
+            add(lp(hat(open_=True), 8000), t, .14, pan=-.2)
         if st == 0 and bar % 8 == 0:
-            add(crash(), t, .6)
+            add(lp(crash(), 7000), t, .4)
     for a, b in brk:
         add(riser(b - a), a, 1.2)
         n = int((b - a) / s16)
@@ -316,7 +316,7 @@ def arrange_phonk():
             add(orch_hit([50 + KEY, 57 + KEY, 62 + KEY, 65 + KEY]), e["t"], .7)
     duck = np.ones(N)
     dl = int(.3 * SR)
-    shape = 1 - .5 * np.exp(-np.arange(dl) / SR / .1)
+    shape = 1 - .72 * np.exp(-np.arange(dl) / SR / .1)
     for tk in kicks:
         i = int(tk * SR)
         seg = duck[i:i + dl]
@@ -401,6 +401,8 @@ for ch in ((0, 1) if muf else ()):
     x = np.linspace(0, 1, len(seg))
     w = np.clip(np.minimum(x / .05, (1 - x) / .05), 0, 1)
     mix[a:b_, ch] = muff * w + seg * (1 - w)
+if STYLE == "phonk":
+    mix[:, 0] = lp(mix[:, 0], 8000); mix[:, 1] = lp(mix[:, 1], 8000)
 mix = np.tanh(mix * 1.2)
 fade = int(1.2 * SR)
 mix[-fade:] *= np.linspace(1, 0, fade)[:, None]
