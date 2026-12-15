@@ -1,6 +1,6 @@
 """Original soundtrack synthesized from scratch: 100 BPM dark trap/pop beat,
 plus whooshes on cuts, pops on caption reveals and booms on impacts.
-Usage: python3 tools/music.py events.json out.wav [semitones] [groove|intense]
+Usage: python3 tools/music.py events.json out.wav [semitones] [groove|intense|phonk]
 The tempo comes from the timeline (events.json "bpm").
 Scenes flagged `muffle` get a low-passed mix and a distant siren.
 """
@@ -225,6 +225,108 @@ def arrange_intense():
     add(boom(), 0.0, .8)
     add(crash(), 0.0, .7)
 
+# ---------- phonk style (epic, light phonk) ----------
+def cowbell(m, dur=.25):
+    n = int(dur * SR); t = np.arange(n) / SR; f = midi(m)
+    x = np.sign(np.sin(2 * np.pi * f * t)) + .8 * np.sign(np.sin(2 * np.pi * f * 1.48 * t))
+    return bp(x, f * .8, min(f * 4, 16000)) * env(n, .001, .085) * .32
+
+
+def b808(m, dur, glide=None):
+    n = int(dur * SR); t = np.arange(n) / SR
+    f = np.full(n, midi(m))
+    if glide is not None:
+        g = int(.07 * SR); f[:g] = midi(glide) * (midi(m) / midi(glide)) ** (np.arange(g) / g)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = np.sin(ph) + .25 * np.sin(2 * ph)
+    e = np.minimum(1, t / .004) * np.exp(-t / max(dur * .9, .05))
+    return lp(np.tanh(2.6 * x * e), 1800) * .62
+
+
+def choir(ms, dur):
+    n = int(dur * SR); t = np.arange(n) / SR
+    vib = 1 + .004 * np.sin(2 * np.pi * 5.2 * t)
+    x = np.zeros(n)
+    for m in ms:
+        for d in (-.007, -.002, .003, .008):
+            x += 2 * ((np.cumsum(np.full(n, midi(m) * (1 + d)) * vib) / SR) % 1) - 1
+    x /= len(ms) * 4
+    y = bp(x, 550, 1250) + .45 * bp(x, 2300, 3100) + .5 * lp(x, 450)
+    a = np.minimum(1, t / .45) * np.minimum(1, np.maximum(0, dur - t) / .4)
+    return y * a * .9
+
+
+def orch_hit(ms):
+    n = int(1.2 * SR); t = np.arange(n) / SR
+    x = sum(saw(midi(m), n, .01) for m in ms) / len(ms)
+    y = lp(x, 7000) * np.exp(-t / .07) + lp(x, 1100) * np.exp(-t / .45) * .8
+    return np.tanh(1.6 * y) * .7
+
+
+def arrange_phonk():
+    # D minor, epic: Dm Bb Gm A, cowbell line in D phrygian over it
+    chords = [(50, [62, 65, 69]), (46, [58, 62, 65]), (43, [55, 58, 62]), (45, [57, 61, 64])]
+    chords = [(r + KEY, [m + KEY for m in c]) for r, c in chords]
+    bell = [{0: 0, 3: 3, 6: 1, 8: 0, 10: -5, 12: 0, 14: 3},
+            {0: 5, 3: 3, 6: 1, 8: 0, 10: 1, 12: 3, 14: -2}]
+    bass_pat = [(0, 0, 6, None), (7, 0, 2, None), (10, 12, 3, 0), (14, 0, 2, 12)]
+    s16 = BEAT / 4
+    brk = [(e["t"], e["t"] + e["d"]) for e in ev["events"] if e["type"] == "breakdown"]
+    in_brk = lambda t: any(a <= t < b - 1e-6 for a, b in brk)
+    kicks = []
+    for k in range(int(ev["total"] / s16)):
+        t = k * s16
+        bar, st = divmod(k, 16)
+        root, ch = chords[bar % 4]
+        outro, quiet = t >= end_start, in_brk(t)
+        if st == 0:
+            add(choir(ch + [ch[0] - 12], BAR + .35), t, .55 if not outro else 1.1, duck=True)
+        note = bell[bar % 2].get(st)
+        if note is not None:
+            c = cowbell(74 + KEY + note)
+            add(lp(c, 1400) if (outro or quiet) else c, t, .9, pan=.2, duck=True)
+        if outro or quiet:
+            if outro and st == 0:
+                add(b808(root - 24, BAR * .9), t, .6)
+            continue
+        for s0, off, ln, gl in bass_pat:
+            if st == s0:
+                add(b808(root - 24 + off, ln * s16, None if gl is None else root - 24 + gl), t, .85)
+        if st in (0, 10) or (st == 7 and bar % 2):
+            add(kick(), t, 1.0); kicks.append(t)
+        if st == 8:
+            add(clap(), t, .6); add(snare(), t, .45)
+        if st % 2 == 0:
+            add(hat(), t, .3 if st % 4 else .2, pan=.25)
+        if st == 6:
+            add(hat(open_=True), t, .25, pan=-.2)
+        if bar % 2 == 1 and st >= 13:  # 32nd-note hat roll
+            add(hat(), t + s16 / 2, .25, pan=.25)
+        if st == 0 and bar % 8 == 0:
+            add(crash(), t, .6)
+    for a, b in brk:
+        add(riser(b - a), a, 1.2)
+        n = int((b - a) / s16)
+        for j in range(n // 2, n):
+            add(snare(), a + j * s16, .1 + .5 * (j - n // 2) / (n - n // 2))
+        add(boom(), b, 1.0); add(crash(), b, 1.0)
+        add(orch_hit([50 + KEY, 57 + KEY, 62 + KEY, 65 + KEY, 69 + KEY]), b, 1.0)
+    for e in ev["events"]:
+        if e["type"] == "impact":
+            add(orch_hit([50 + KEY, 57 + KEY, 62 + KEY, 65 + KEY]), e["t"], .7)
+    duck = np.ones(N)
+    dl = int(.3 * SR)
+    shape = 1 - .5 * np.exp(-np.arange(dl) / SR / .1)
+    for tk in kicks:
+        i = int(tk * SR)
+        seg = duck[i:i + dl]
+        duck[i:i + dl] = np.minimum(seg, shape[:len(seg)])
+    L[:] += DL * duck
+    R[:] += DR * duck
+    add(boom(), 0.0, .8); add(crash(), 0.0, .7)
+    add(orch_hit([50 + KEY, 57 + KEY, 62 + KEY, 65 + KEY, 69 + KEY]), 0.0, .9)
+
+
 BAR = 4 * BEAT
 scenes = ev["scenes"]
 end_start = scenes[-1]["start"]
@@ -234,6 +336,8 @@ nbars = int(np.ceil(TOTAL / BAR))
 
 if STYLE == "intense":
     arrange_intense()
+elif STYLE == "phonk":
+    arrange_phonk()
 else:
     # A minor: Am - F - C - G (one bar each)
     CHORDS = [(r + KEY, [m + KEY for m in c]) for r, c in
@@ -270,7 +374,7 @@ else:
 
 if muf:
     add(siren(shelter[1] - shelter[0]), shelter[0], 1.0)
-if STYLE != "intense":
+if STYLE == "groove":
     add(riser(BAR), scenes[1]["start"] - BAR, .9)
 add(riser(BAR), end_start - BAR, .7)
 add(boom(), end_start, 1.0)
