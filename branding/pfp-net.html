@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><body style="margin:0"><canvas id="c" width="1080" height="1080"></canvas><script>
+const c=document.getElementById('c').getContext('2d'),S=1080,cx=540,cy=540;
+// flat background, no gradient banding
+c.fillStyle='#0d1330';c.fillRect(0,0,S,S);
+c.fillStyle='#16204d';c.beginPath();c.arc(cx,cy,430,0,7);c.fill();
+const T0=215,B0=865,w=225,neck=34;
+function glass(){c.beginPath();
+ c.moveTo(cx-w,T0);c.lineTo(cx+w,T0);
+ c.bezierCurveTo(cx+w,T0+190,cx+neck,cy-80,cx+neck,cy);
+ c.bezierCurveTo(cx+neck,cy+80,cx+w,B0-190,cx+w,B0);
+ c.lineTo(cx-w,B0);
+ c.bezierCurveTo(cx-w,B0-190,cx-neck,cy+80,cx-neck,cy);
+ c.bezierCurveTo(cx-neck,cy-80,cx-w,T0+190,cx-w,T0);c.closePath();}
+c.save();glass();c.clip();
+c.fillStyle='#ffc23d';
+c.beginPath();c.moveTo(cx-130,cy-160);c.quadraticCurveTo(cx,cy-120,cx+130,cy-160);c.lineTo(cx+neck,cy);c.lineTo(cx-neck,cy);c.fill();
+c.fillRect(cx-9,cy,18,B0-cy-130);
+c.beginPath();c.moveTo(cx-w-10,B0);c.quadraticCurveTo(cx,B0-300,cx+w+10,B0);c.fill();
+c.restore();
+c.lineJoin='round';c.lineWidth=30;c.strokeStyle='#ffe3a3';glass();c.stroke();
+c.fillStyle='#ffffff';
+for(const y of [T0-30,B0+30]){c.beginPath();c.roundRect(cx-w-60,y-24,2*(w+60),48,24);c.fill();}
+</script></body></html>

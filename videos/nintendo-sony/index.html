@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Nintendo vs Sony</title>
+<style>
+@font-face { font-family: 'Bebas'; src: url('../../assets/fonts/bebas-neue.woff2') format('woff2'); }
+@font-face { font-family: 'Oswald'; font-weight: 700; src: url('../../assets/fonts/oswald-700.woff2') format('woff2'); }
+html, body { margin: 0; background: #000; }
+canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="../../assets/engine.js"></script>
+<script>
+window.FLAG = 'jp';
+window.BPM = 128;
+const BEAT = 60 / 128, A = 8 * BEAT, B = 6 * BEAT, HK = 10 * BEAT;
+const N_RED = '#ff3b3b', P_BLUE = '#4da3ff';
+const C_NRED = [230, 30, 40], C_PBLUE = [60, 140, 255];
+
+// ---------- props ----------
+function disc(x, y, r, rot, o = {}) {
+  const { glow = 'rgba(120,180,255,.8)', alpha = 1 } = o;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x, y); ctx.rotate(rot);
+  ctx.shadowColor = glow; ctx.shadowBlur = 50;
+  const g = ctx.createConicGradient(0, 0, 0);
+  ['#d9e4ff', '#ffd6f0', '#fff4c2', '#c9ffe3', '#c9e9ff', '#e6d1ff', '#d9e4ff'].forEach((c, i, a) => g.addColorStop(i / (a.length - 1), c));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2;
+  for (const k of [.55, .8]) { ctx.beginPath(); ctx.arc(0, 0, r * k, 0, 7); ctx.stroke(); }
+  ctx.fillStyle = '#9aa3b5'; ctx.beginPath(); ctx.arc(0, 0, r * .24, 0, 7); ctx.fill();
+  ctx.fillStyle = '#0a0a10'; ctx.beginPath(); ctx.arc(0, 0, r * .1, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, -.4, .1); ctx.fill();
+  ctx.restore();
+}
+function cart(x, y, s, o = {}) {
+  const { label = N_RED, glow = null, rot = 0, alpha = 1 } = o;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s);
+  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 50; }
+  ctx.fillStyle = '#5d5d66'; ctx.beginPath(); ctx.roundRect(-110, -140, 220, 260, 16); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#4a4a52'; ctx.fillRect(-110, 95, 220, 25);
+  ctx.fillStyle = label; ctx.beginPath(); ctx.roundRect(-82, -112, 164, 130, 8); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(-60, -90, 120, 14); ctx.fillRect(-60, -64, 80, 10);
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 4;
+  for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(-70 + i * 28, 40); ctx.lineTo(-70 + i * 28, 80); ctx.stroke(); }
+  ctx.restore();
+}
+function konsole(x, y, s, o = {}) {
+  const { top = '#dedee6', front = '#b4b4be', lid = true, cartIn = false, cartColor = N_RED, led = '#3dff6e', glow = null, alpha = 1, dark = false } = o;
+  const T = dark ? '#3b3b44' : top, F = dark ? '#2a2a31' : front;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x, y); ctx.scale(s, s);
+  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 70; }
+  ctx.fillStyle = F; ctx.beginPath(); ctx.roundRect(-190, -75, 380, 75, 12); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = T; ctx.beginPath(); ctx.moveTo(-190, -72); ctx.lineTo(190, -72); ctx.lineTo(150, -160); ctx.lineTo(-150, -160); ctx.closePath(); ctx.fill();
+  if (lid) {
+    ctx.fillStyle = dark ? '#4a4a55' : '#cdcdd6'; ctx.beginPath(); ctx.ellipse(-35, -116, 100, 30, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = dark ? '#66666f' : '#9a9aa5'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = dark ? '#66666f' : '#9a9aa5'; ctx.beginPath(); ctx.ellipse(-35, -116, 20, 6, 0, 0, 7); ctx.fill();
+  }
+  if (cartIn) { ctx.fillStyle = '#5d5d66'; ctx.fillRect(40, -215, 110, 85); ctx.fillStyle = cartColor; ctx.fillRect(52, -205, 86, 50); }
+  ctx.fillStyle = dark ? '#55555e' : '#8d8d97';
+  ctx.beginPath(); ctx.roundRect(-160, -48, 48, 18, 5); ctx.fill(); ctx.beginPath(); ctx.roundRect(-100, -48, 48, 18, 5); ctx.fill();
+  ctx.fillStyle = led; ctx.shadowColor = led; ctx.shadowBlur = 20; ctx.beginPath(); ctx.arc(160, -38, 7, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function crowd(t, y = 1560, seed = 4, flashes = true) {
+  const r = rng(seed);
+  ctx.fillStyle = '#040406';
+  for (let x = -20; x < W + 60; x += 74) {
+    const hy = y + r() * 30, bob = Math.sin(t * 3 + x) * 3;
+    ctx.beginPath(); ctx.arc(x, hy + bob, 32, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, hy + 95 + bob, 60, 55, 0, 0, 7); ctx.fill();
+  }
+  if (!flashes) return;
+  const f = rng(Math.floor(t * 9) + seed * 100);
+  for (let i = 0; i < 3; i++) if (f() < .55) glowBlob(f() * W, y - 40 + f() * 120, 90, C_WHITE, .9);
+}
+function stage(t, c1, c2) {
+  bgDark([14, 14, 22]);
+  spot(330, c1, .3, 1300, 40, 500); spot(750, c2, .3, 1300, 40, 500);
+  ctx.fillStyle = '#121219'; ctx.fillRect(0, 1300, W, 40);
+  ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(0, 1300, W, 3);
+}
+function podium(x, y, c) {
+  ctx.fillStyle = '#16161e'; ctx.beginPath(); ctx.moveTo(x - 70, y - 190); ctx.lineTo(x + 70, y - 190); ctx.lineTo(x + 55, y); ctx.lineTo(x - 55, y); ctx.fill();
+  ctx.strokeStyle = c; ctx.lineWidth = 4; ctx.shadowColor = c; ctx.shadowBlur = 20; ctx.stroke(); ctx.shadowBlur = 0;
+}
+function shake(t, amt) { if (amt > 0) ctx.translate(Math.sin(t * 91) * amt, Math.cos(t * 77) * amt); }
+function bulb(x, y, p, t) {
+  if (p <= 0) return;
+  ctx.save(); ctx.globalAlpha = clamp(p);
+  glowBlob(x, y, 260 * p, [255, 230, 140], .6 * p);
+  ctx.fillStyle = '#fff6cf'; ctx.shadowColor = '#ffd84d'; ctx.shadowBlur = 50;
+  ctx.beginPath(); ctx.arc(x, y, 52, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = '#9aa0ad'; ctx.fillRect(x - 24, y + 44, 48, 34);
+  ctx.strokeStyle = 'rgba(255,240,180,.8)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + t * .5, r1 = 80, r2 = 110 + Math.sin(t * 6 + i) * 8; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); ctx.lineTo(x + Math.cos(a) * r2, y + Math.sin(a) * r2); ctx.stroke(); }
+  ctx.restore();
+}
+function crystal(x, y, s, c, a = 1) {
+  ctx.save(); ctx.globalAlpha *= a; ctx.translate(x, y); ctx.scale(s, s);
+  ctx.shadowColor = c; ctx.shadowBlur = 60;
+  const g = ctx.createLinearGradient(0, -150, 0, 150); g.addColorStop(0, '#eafaff'); g.addColorStop(1, '#5fc8ff');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, -150); ctx.lineTo(60, -20); ctx.lineTo(0, 150); ctx.lineTo(-60, -20); ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-60, -20); ctx.lineTo(0, 10); ctx.lineTo(60, -20); ctx.moveTo(0, 10); ctx.lineTo(0, 150); ctx.stroke();
+  ctx.restore();
+}
+function tv(x, y, w, h, t, txt, glitch) {
+  ctx.save();
+  ctx.fillStyle = '#16161c'; ctx.beginPath(); ctx.roundRect(x - w / 2 - 30, y - h / 2 - 30, w + 60, h + 60, 30); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 18); ctx.clip();
+  ctx.fillStyle = '#0b0b10'; ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  const r = rng(Math.floor(t * 24) + 1);
+  for (let i = 0; i < 380 * glitch; i++) { const v = Math.floor(r() * 200); ctx.fillStyle = `rgb(${v},${v},${v})`; ctx.fillRect(x - w / 2 + r() * w, y - h / 2 + r() * h, 6 + r() * 30, 4); }
+  for (let i = 0; i < 6; i++) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(x - w / 2, y - h / 2 + ((t * 300 + i * 90) % h), w, 18); }
+  const off = glitch > .3 ? (r() - .5) * 30 : 0;
+  text(txt, x + off, y, { size: 120, color: N_RED, glow: 30, shadow: false, ls: 6 });
+  text(txt, x + off + 6, y, { size: 120, color: 'rgba(80,160,255,.4)', shadow: false, ls: 6 });
+  ctx.restore();
+}
+function counterText(v) { return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+function vsCircles(t, left, right, labels, colors, y = 560) {
+  const pa = back((t - .15) / .45), pb = back((t - .35) / .45);
+  [[300, pa, 0], [780, pb, 1]].forEach(([x, p, i]) => {
+    if (p <= 0) return;
+    ctx.save(); ctx.translate(x, y); ctx.scale(p, p);
+    ctx.shadowColor = colors[i]; ctx.shadowBlur = 40; ctx.strokeStyle = colors[i]; ctx.lineWidth = 7;
+    ctx.fillStyle = 'rgba(16,16,22,.92)'; ctx.beginPath(); ctx.arc(0, 0, 140, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.shadowBlur = 0; (i ? right : left)(); ctx.restore();
+    text(labels[i], x, y + 185, { font: 'Oswald', size: 28, ls: 4, color: colors[i], alpha: clamp(p) });
+  });
+}
+
+// ---------- scenes ----------
+const SCENES = [
+  { // 1 hook
+    dur: HK, l1: "LA PLAYSTATION EXISTE", l2: "À CAUSE D'UNE TRAHISON DE NINTENDO.", c2: N_RED, capY: 880, t2: 1.1,
+    draw(t) {
+      ctx.fillStyle = '#040406'; ctx.fillRect(0, 0, W, H);
+      glowBlob(W / 2, 520, 900, C_NRED, .26); glowBlob(W / 2, 1520, 900, C_PBLUE, .26);
+      const g = eo(t / .5) * 900;
+      neon(150, '#ff2d3d', g); neon(230, '#ff8a8a', g * .8, .9);
+      neon(1260, '#2f8bff', g); neon(1340, '#9ccaff', g * .8, .9);
+      const pA = eo((t - .1) / .6), pB = eo((t - .3) / .6);
+      cart(lerp(-300, 540, pA), 560, 1.05, { glow: 'rgba(255,60,60,.7)', rot: (1 - pA) * -.6 });
+      disc(lerp(1400, 540, pB), 1610, 170, t * 9);
+    }
+  },
+  { // 2 partnership
+    dur: A, head: "JAPON · 1988", who: "NINTENDO & SONY", l1: "NINTENDO ET SONY S'ASSOCIENT.", l2: "UN LECTEUR CD POUR LA SUPER NINTENDO.", c2: GOLD, capY: 760, t2: 1.3,
+    draw(t) {
+      stage(t, C_NRED, C_PBLUE);
+      const p = eo((t - .3) / .6);
+      person(lerp(330, 432, p), 1300, 330, { face: 1, point: eo((t - .7) / .4), rim: 'rgba(255,150,150,.8)' });
+      person(lerp(750, 648, p), 1300, 330, { face: -1, point: eo((t - .7) / .4), rim: 'rgba(150,200,255,.8)' });
+      sparkleBurst(540, 1040, (t - 1.1) / .7, C_GOLD, 16, 2);
+      const a = eo((t - .5) / .4);
+      text('NINTENDO', 380, 1365, { font: 'Oswald', size: 28, ls: 5, color: N_RED, alpha: a });
+      text('SONY', 700, 1365, { font: 'Oswald', size: 28, ls: 5, color: P_BLUE, alpha: a });
+      const cp = back((t - 1.3) / .5);
+      if (cp > 0) { ctx.save(); ctx.translate(540, 1530); ctx.scale(cp * .55, cp * .55); konsole(0, 0, 1, { cartIn: true, glow: 'rgba(255,220,120,.5)' }); ctx.restore(); }
+    }
+  },
+  { // 3 the project
+    dur: A, head: "TOKYO · SONY", who: "KEN KUTARAGI", l1: "LE PROJET S'APPELLE…", l2: "« PLAY STATION ».", c2: GOLD, capY: 820, t2: 1.0, foot: "KUTARAGI AVAIT DÉJÀ CONÇU LA PUCE SON DE LA SUPER NINTENDO", footY: 1450,
+    draw(t) {
+      bgNight(t, 13);
+      const word = 'PLAY STATION', n = Math.floor(clamp((t - .9) / .6) * word.length);
+      text(word.slice(0, n), 540, 560, { size: 150, color: '#e8f2ff', glow: 45, glowColor: '#3b8cff', ls: 8 });
+      if (n < word.length && n > 0 && Math.floor(t * 8) % 2) text('|', 540 + n * 30, 560, { size: 150, color: P_BLUE });
+      konsole(600, 1300, .95, { cartIn: true, glow: 'rgba(80,160,255,.55)' });
+      person(220, 1300, 300, { face: 1, headTilt: .25, point: eo((t - .4) / .4) * .7, rim: 'rgba(150,200,255,.8)' });
+    }
+  },
+  { // 4 the contract
+    dur: A, head: "KYOTO · NINTENDO", who: "HIROSHI YAMAUCHI", l1: "LE PATRON DE NINTENDO RELIT LE CONTRAT.", l2: "SONY CONTRÔLERAIT LES JEUX SUR CD.", c2: N_RED, capY: 820, t2: 1.4,
+    draw(t) {
+      bgDark([30, 12, 14]);
+      glowBlob(540, 590, 520, C_NRED, .18);
+      const p = eo((t - .1) / .5);
+      ctx.save(); ctx.globalAlpha = p; ctx.translate(540, 590 + (1 - p) * 60); ctx.rotate(-.03); ctx.scale(.78, .78);
+      ctx.fillStyle = '#f3efe4'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 30; ctx.fillRect(-250, -190, 500, 360); ctx.shadowBlur = 0;
+      text('CONTRAT', 0, -140, { size: 56, color: '#222', shadow: false, ls: 6 });
+      ctx.fillStyle = '#b9b3a3'; for (let i = 0; i < 7; i++) ctx.fillRect(-200, -90 + i * 34, i === 4 ? 300 : 400, 10);
+      const hp = eo((t - 1.4) / .4);
+      ctx.fillStyle = 'rgba(255,40,40,.35)'; ctx.fillRect(-210, 36, 420 * hp, 30);
+      text('LICENCES CD → SONY', -200 + 210 * hp, 51, { font: 'Oswald', size: 24, color: '#c00', alpha: hp, shadow: false, align: 'center', maxW: 400 });
+      ctx.restore();
+      ctx.fillStyle = '#100a0c'; ctx.fillRect(300, 1270, 480, 30); ctx.fillRect(330, 1300, 20, 100); ctx.fillRect(730, 1300, 20, 100);
+      person(540, 1400, 280, { face: 1, headTilt: .45 + Math.sin(t * 2) * .03, point: .5, rim: 'rgba(255,150,150,.7)' });
+    }
+  },
+  { // 5 CES announcement
+    dur: A, head: "CHICAGO · JUIN 1991", who: "SONY", l1: "SONY PRÉSENTE SA PLAY STATION.", l2: "DEVANT LE MONDE ENTIER.", c2: GOLD, capY: 760, t2: 1.2,
+    draw(t) {
+      stage(t, C_PBLUE, C_WHITE);
+      konsole(560, 1150, .7, { cartIn: true, glow: 'rgba(80,160,255,.7)' });
+      ctx.fillStyle = '#16161e'; ctx.fillRect(400, 1150, 320, 150);
+      person(240, 1300, 280, { face: 1, armUp: eo((t - .5) / .4) * .7, rim: 'rgba(150,200,255,.8)' });
+      crowd(t, 1560, 4, t > .4);
+    }
+  },
+  { // 6 the betrayal
+    dur: A, head: "LE LENDEMAIN", who: "NINTENDO", l1: "NINTENDO MONTE SUR SCÈNE…", l2: "…ET ANNONCE UN ACCORD AVEC PHILIPS.", c2: N_RED, capY: 700, t2: 1.25, impact: 1.25,
+    draw(t) {
+      stage(t, C_NRED, C_NRED);
+      podium(540, 1300, N_RED);
+      person(540, 1110, 220, { face: 1, rim: 'rgba(255,140,140,.8)' });
+      const p = back((t - 1.3) / .4);
+      if (p > 0) { ctx.save(); ctx.translate(540, 1000 - 0); ctx.scale(p, p); text('PHILIPS', 0, -60, { size: 120, color: '#fff', glow: 40, glowColor: '#ff2a2a', ls: 8 }); ctx.restore(); }
+      crowd(t, 1560, 6, false);
+      const q = back((t - 1.6) / .3);
+      if (q > 0) for (const [x, y] of [[180, 1470], [520, 1440], [880, 1480]]) { ctx.save(); ctx.translate(x, y); ctx.scale(q, q); text('?!', 0, 0, { size: 90, color: GOLD, glow: 20 }); ctx.restore(); }
+    }
+  },
+  { // 7 humiliation
+    dur: B, head: "TOKYO · SONY", who: "NORIO OHGA", l1: "SONY EST HUMILIÉ.", l2: "LE PATRON EST FURIEUX.", c2: N_RED, capY: 820, t2: .95,
+    draw(t) {
+      ctx.save(); shake(t, 10 * clamp(1 - t / 1.6));
+      bgDark([50, 6, 10]);
+      glowBlob(540, 1150, 700, C_RED, .45 + .1 * Math.sin(t * 20));
+      const r = rng(8); ctx.strokeStyle = 'rgba(255,80,80,.7)'; ctx.lineWidth = 4; ctx.shadowColor = '#f22'; ctx.shadowBlur = 20;
+      for (let i = 0; i < 6; i++) { let x = 540, y = 600; ctx.beginPath(); ctx.moveTo(x, y); const a = r() * 6.28; for (let k = 0; k < 5; k++) { x += Math.cos(a + (r() - .5)) * 70 * eo(t / .4); y += Math.sin(a + (r() - .5)) * 70 * eo(t / .4); ctx.lineTo(x, y); } ctx.stroke(); }
+      ctx.shadowBlur = 0;
+      person(540, 1300, 360, { face: 1, cross: 1, rim: 'rgba(255,90,90,.95)' });
+      ctx.restore();
+    }
+  },
+  { // 8 breakdown: the idea
+    dur: A, breakdown: true, head: "1992", who: "KEN KUTARAGI", l1: "KUTARAGI PROPOSE UNE IDÉE FOLLE :", l2: "FAIRE LEUR PROPRE CONSOLE.", c2: GOLD, capY: 560, t2: 1.5,
+    draw(t) {
+      bgNight(t, 27);
+      ground(1350, '#0b0d17', '#030306');
+      person(540, 1350, 320, { face: 1, headTilt: -.15 * eo((t - 1.2) / .5) });
+      bulb(540, 880, eo((t - 1.5) / .6), t);
+    }
+  },
+  { // 9 drop: green light
+    dur: B, head: "SONY", who: "NORIO OHGA", l1: "LE PATRON DIT OUI.", l2: "OBJECTIF : BATTRE NINTENDO.", c2: P_BLUE, capY: 800, t2: .95, impact: .02,
+    draw(t) {
+      rays(540, 1000, 24, t * .8, '#06122b', '#0c2452');
+      const vg = ctx.createRadialGradient(540, 1000, 200, 540, 1000, 1200); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.85)');
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      ground(1300, '#0a0c16', '#030306');
+      person(540, 1300, 330, { face: 1, armUp: eo(t / .3), rim: 'rgba(150,200,255,.95)' });
+      sparkleBurst(540, 950, t / .9, C_PBLUE, 26, 3);
+    }
+  },
+  { // 10 launch
+    dur: B, head: "JAPON · DÉCEMBRE 1994", who: "SONY", l1: "LA PLAYSTATION SORT.", l2: "AVEC DES JEUX SUR CD.", c2: P_BLUE, capY: 820, t2: .95,
+    draw(t) {
+      rays(540, 1250, 20, -t * .4, '#070a16', '#0d1630');
+      ground(1300, '#0b0d18', '#030306');
+      neon(1300, '#2f8bff', 700 * eo(t / .4));
+      const p = back((t - .1) / .5);
+      ctx.save(); ctx.translate(540, 1300); ctx.scale(p, p); konsole(0, 0, 1.1, { glow: 'rgba(80,160,255,.7)' }); ctx.restore();
+      disc(540, 520, 120 * eo((t - .9) / .4), t * 8);
+    }
+  },
+  { // 11 CD vs cartridge
+    dur: A, head: "CD CONTRE CARTOUCHE", who: "NINTENDO 64", l1: "NINTENDO GARDE LES CARTOUCHES.", l2: "PLUS CHÈRES. BEAUCOUP MOINS DE PLACE.", c2: N_RED, capY: 1040, t2: 1.3,
+    draw(t) {
+      bgDark([16, 16, 26]);
+      vsCircles(t, () => disc(0, 0, 100, t * 6), () => cart(0, 0, .5, {}), ['PLAYSTATION · CD', 'N64 · CARTOUCHE'], [P_BLUE, N_RED]);
+      const bp = eo((t - .7) / .8);
+      for (const [x, v, c, lab] of [[300, 650, P_BLUE, '650 MO'], [780, 64, N_RED, '64 MO MAX']]) {
+        ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(x - 130, 820, 260, 26);
+        ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 20; ctx.fillRect(x - 130, 820, 260 * (v / 650) * bp, 26); ctx.shadowBlur = 0;
+        text(lab, x, 890, { size: 58, color: c, alpha: bp });
+      }
+      text('VS', 540, 560, { size: 90, color: GOLD, glow: 25, alpha: eo((t - .5) / .3) });
+    }
+  },
+  { // 12 Final Fantasy VII
+    dur: A, head: "1997", who: "SQUARESOFT", l1: "FINAL FANTASY VII QUITTE NINTENDO…", l2: "…POUR LA PLAYSTATION.", c2: P_BLUE, capY: 800, t2: 1.35,
+    draw(t) {
+      ctx.fillStyle = '#05050a'; ctx.fillRect(0, 0, W, H);
+      glowBlob(200, 1250, 600, C_NRED, .35); glowBlob(880, 1250, 600, C_PBLUE, .35);
+      text('NINTENDO', 200, 1480, { font: 'Oswald', size: 30, ls: 6, color: N_RED });
+      text('PLAYSTATION', 880, 1480, { font: 'Oswald', size: 30, ls: 6, color: P_BLUE });
+      const p = eio((t - 1.35) / .9);
+      const x = lerp(200, 880, p), y = 1230 - Math.sin(p * Math.PI) * 260;
+      for (let i = 1; i < 8; i++) { const q = clamp(p - i * .03); crystal(lerp(200, 880, q), 1230 - Math.sin(q * Math.PI) * 260, .7, '#7fd4ff', .08 * (8 - i) * (p > 0 && p < 1 ? 1 : 0)); }
+      crystal(x, y + Math.sin(t * 3) * 10, .8, '#7fd4ff');
+      text('FF VII', x, y + 190, { font: 'Oswald', size: 30, ls: 6, color: '#cfeaff' });
+    }
+  },
+  { // 13 results
+    dur: A, head: "LE RÉSULTAT", who: "SONY", l1: "PLUS DE 100 MILLIONS DE PLAYSTATION.", l2: "LA NINTENDO 64 : 33 MILLIONS.", c2: N_RED, capY: 450, t2: 1.4,
+    draw(t) {
+      bgDark([12, 14, 26]);
+      ground(1450, '#0b0d16', '#030306');
+      const pb = eo((t - .3) / 1.1), pr = eo((t - 1.4) / .8);
+      for (const [x, v, p, c, lab] of [[360, 102, pb, P_BLUE, 'PLAYSTATION'], [720, 33, pr, N_RED, 'NINTENDO 64']]) {
+        const h = v * 5.3 * p;
+        ctx.save(); ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 40; ctx.fillRect(x - 110, 1450 - h, 220, h); ctx.restore();
+        if (p > 0) text(Math.round(v * p) + ' M', x, 1450 - h - 50, { size: 80, color: '#fff', glow: 15, glowColor: c });
+        text(lab, x, 1500, { font: 'Oswald', size: 28, ls: 4, color: c });
+      }
+    }
+  },
+  { // 14 Philips CD-i
+    dur: A, head: "ET L'ACCORD PHILIPS ?", who: "NINTENDO", l1: "IL DONNE DES JEUX ZELDA SUR LE CD-i…", l2: "…PARMI LES PIRES DE L'HISTOIRE.", c2: N_RED, capY: 560, t2: 1.4,
+    draw(t) {
+      bgDark([16, 12, 18]);
+      tv(540, 1150, 620, 420, t, 'GAME OVER', t > 1.4 ? .9 : .25);
+    }
+  },
+  { // 15 the prototype
+    dur: A, head: "2020", who: "LE PROTOTYPE", l1: "UN PROTOTYPE « NINTENDO PLAY STATION »…", l2: "…VENDU 360 000 $ AUX ENCHÈRES.", c2: GOLD, capY: 740, t2: 1.4, impact: 2.3,
+    draw(t) {
+      bgDark([20, 18, 12]);
+      spot(540, C_GOLD, .3, 1350, 40, 520);
+      const v = Math.round(360000 * eo((t - 1.4) / .9) / 1000) * 1000;
+      text(counterText(v) + ' $', 540, 520, { size: 170, color: GOLD, glow: 40, alpha: eo((t - 1.3) / .2) });
+      ctx.fillStyle = '#17150f'; ctx.fillRect(400, 1200, 280, 150);
+      ctx.strokeStyle = 'rgba(255,220,140,.5)'; ctx.lineWidth = 3; ctx.strokeRect(400, 1200, 280, 150);
+      konsole(540, 1200, .55, { cartIn: true, glow: 'rgba(255,200,90,.6)' });
+      ctx.save(); ctx.strokeStyle = 'rgba(220,240,255,.45)'; ctx.lineWidth = 3; ctx.fillStyle = 'rgba(200,230,255,.05)';
+      ctx.beginPath(); ctx.rect(380, 960, 320, 240); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(400, 1180); ctx.lineTo(470, 980); ctx.moveTo(430, 1180); ctx.lineTo(490, 1020); ctx.stroke(); ctx.restore();
+      const hp = t > 2.2 ? eo((t - 2.2) / .1) : 0;
+      if (hp > 0 && t < 2.6) { ctx.fillStyle = `rgba(255,230,160,${.3 * (1 - (t - 2.2) / .4)})`; ctx.fillRect(0, 0, W, H); }
+    }
+  },
+  { // 16 moral
+    dur: A, head: "LA MORALE DE L'HISTOIRE", who: "NINTENDO & SONY", l1: "NE TRAHIS JAMAIS UN PARTENAIRE.", l2: "IL POURRAIT DEVENIR TON PIRE RIVAL.", c2: N_RED, capY: 760, t2: 1.35,
+    draw(t) {
+      bgDark([14, 14, 22]);
+      glowBlob(270, 1250, 450, C_NRED, .3); glowBlob(810, 1250, 450, C_PBLUE, .3);
+      ground(1300, '#0d0d12', '#030304');
+      const p = eo((t - .2) / .6);
+      konsole(lerp(-200, 270, p), 1300, .62, { lid: false, cartIn: true, dark: true, glow: 'rgba(255,60,60,.6)' });
+      konsole(lerp(1280, 810, p), 1300, .62, { glow: 'rgba(80,160,255,.6)' });
+      const v = back((t - .7) / .4);
+      if (v > 0) { ctx.save(); ctx.translate(540, 1180); ctx.scale(v, v); text('VS', 0, 0, { size: 140, color: GOLD, glow: 35 }); ctx.restore(); }
+    }
+  },
+  { // 17 end card
+    dur: HK, end: true,
+    draw(t) {
+      bgDark([14, 14, 26]);
+      const a = eo(t / .4);
+      text('NINTENDO', 540, 440, { size: 160, color: '#ffe5e5', glow: 40, glowColor: '#ff2a2a', alpha: a, ls: 6 });
+      text('VS', 540, 560, { size: 90, color: GOLD, alpha: eo((t - .2) / .3) });
+      text('SONY', 540, 680, { size: 160, color: '#e3f0ff', glow: 40, glowColor: '#2f8bff', alpha: eo((t - .3) / .4), ls: 10 });
+      text('1991 : LA TRAHISON QUI A CRÉÉ LA PLAYSTATION', 540, 790, { font: 'Oswald', size: 28, ls: 3, color: 'rgba(255,255,255,.85)', alpha: eo((t - .5) / .4) });
+      text('PLAYSTATION 1994 · PLUS DE 100 MILLIONS VENDUES', 540, 840, { font: 'Oswald', size: 24, ls: 3, color: 'rgba(255,255,255,.6)', alpha: eo((t - .7) / .4) });
+      const g = eo((t - .3) / .6) * 860;
+      neon(1000, '#ff2d3d', g); neon(1400, '#2f8bff', g);
+      const p = eo((t - .4) / .7);
+      cart(lerp(-200, 330, p), 1210, .6, { glow: 'rgba(255,60,60,.6)' });
+      disc(lerp(1280, 750, p), 1210, 110, t * 6);
+      const ca = eo((t - 1.2) / .5);
+      text("SI TU ES ARRIVÉ JUSQU'ICI, ABONNE-TOI", 540, 1560, { font: 'Oswald', size: 26, ls: 3, color: 'rgba(255,255,255,.8)', alpha: ca });
+      text('ET DIS-MOI QUELLE RIVALITÉ TU VEUX VOIR ENSUITE.', 540, 1602, { font: 'Oswald', size: 26, ls: 3, color: 'rgba(255,255,255,.8)', alpha: ca });
+    }
+  },
+];
+
+for (const s of SCENES) for (const k of ['l1', 'l2', 'head']) if (s[k]) s[k] = s[k].replace(/« /g, '« ').replace(/ »/g, ' »').replace(/ :/g, ' :');
+start(SCENES);
+</script>
+</body>
+</html>
