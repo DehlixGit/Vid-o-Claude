@@ -169,8 +169,13 @@ class Rendu:
         if f < 1: im *= f
         return np.clip(im, 0, 255).astype(np.uint8)
 
+def moteur(style):
+    if style == "rose":
+        import style_rose; return style_rose.Rendu
+    return Rendu
+
 def segment(a):
-    params, i0, i1, sortie = a; R = Rendu(*params)
+    style, params, i0, i1, sortie = a; R = moteur(style)(*params)
     p = subprocess.Popen(["ffmpeg","-v","error","-y","-f","rawvideo","-pix_fmt","bgr24","-s",f"{W}x{H}","-r",str(FPS),"-i","-","-vf","scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int","-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-threads","1",sortie], stdin=subprocess.PIPE)
     for i in range(i0, i1): p.stdin.write(R.image(i).tobytes())
     p.stdin.close()
@@ -188,17 +193,18 @@ def main():
     p.add_argument("--audio", required=True); p.add_argument("--paroles", required=True); p.add_argument("--sortie", required=True)
     p.add_argument("--debut", type=float, default=0, help="seconde de départ dans la chanson"); p.add_argument("--duree", type=float, default=62)
     p.add_argument("--signature", default="", help="ton @pseudo, discret sous le texte"); p.add_argument("--muet", action="store_true", help="sans son : à associer au son officiel dans TikTok")
+    p.add_argument("--style", choices=["glitch", "rose"], default="glitch")
     p.add_argument("--apercu", type=float, nargs="*", help="instants à exporter en planche PNG au lieu de la vidéo")
     a = p.parse_args()
     b = energie_basse(a.audio, a.debut, a.duree); duree = min(a.duree, len(b)/FPS); n = int(duree*FPS)
-    lignes, debris = lire_lrc(a.paroles, a.debut, duree); params = (etats(lignes, duree), debris, b, duree, a.signature)
+    lignes, debris = lire_lrc(a.paroles, a.debut, duree); params = (lignes if a.style == "rose" else etats(lignes, duree), debris, b, duree, a.signature)
     if a.apercu:
-        R = Rendu(*params); F = [cv2.resize(R.image(int(t*FPS)), (270, 480), interpolation=cv2.INTER_AREA) for t in a.apercu]
+        R = moteur(a.style)(*params); F = [cv2.resize(R.image(int(t*FPS)), (270, 480), interpolation=cv2.INTER_AREA) for t in a.apercu]
         while len(F) % 7: F.append(F[0]*0)
         cv2.imwrite(a.sortie, np.vstack([np.hstack(F[i:i+7]) for i in range(0, len(F), 7)])); return
     nb = os.cpu_count() or 2; c = np.linspace(0, n, nb+1).astype(int)
     with tempfile.TemporaryDirectory() as d:
-        with Pool(nb) as pool: S = pool.map(segment, [(params, c[i], c[i+1], f"{d}/{i}.mp4") for i in range(nb)], chunksize=1)
+        with Pool(nb) as pool: S = pool.map(segment, [(a.style, params, c[i], c[i+1], f"{d}/{i}.mp4") for i in range(nb)], chunksize=1)
         open(f"{d}/l.txt", "w").writelines(f"file '{x}'\n" for x in S)
         son = ["-an"] if a.muet else ["-ss",str(a.debut),"-t",str(n/FPS),"-i",a.audio,"-map","0:v","-map","1:a","-c:a","aac","-b:a","192k"]
         subprocess.run(["ffmpeg","-v","error","-y","-f","concat","-safe","0","-i",f"{d}/l.txt",*son,"-c:v","copy","-movflags","+faststart",a.sortie], check=True)

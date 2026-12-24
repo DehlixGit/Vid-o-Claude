@@ -4,6 +4,7 @@ Vidéos de paroles verticales (1080x1920) façon glitch noir / blanc / rouge pou
 
 - `videos/jingle_bells_dark.mp4` : vidéo prête à poster (62 s)
 - `generer.py` : fabrique la vidéo à partir d'un son et de paroles minutées
+- `videos/im_a_star_demo_rose.mp4` : démo du style rose (62 s), musique et paroles originales (`demo/star.py`)
 - `demo/musique.py` : fabrique la musique et les paroles de la démo (morceaux du domaine public)
 
 ## Faire une autre chanson
@@ -13,6 +14,7 @@ Vidéos de paroles verticales (1080x1920) façon glitch noir / blanc / rouge pou
         --signature "@monpseudo" --sortie videos/titre.mp4
 
 - `--debut` : seconde de la chanson où commence l'extrait
+- `--style rose` : lettres une à une, fonds noir / blanc / rose (`glitch` par défaut) ; les mots `*forts*` passent seuls en grand
 - `--muet` : vidéo sans son, à associer au son officiel dans TikTok
 - `--apercu 1 5 10` : planche d'images PNG au lieu de la vidéo
 
