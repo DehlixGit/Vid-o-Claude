@@ -14,7 +14,7 @@ Vidéos de paroles verticales (1080x1920) façon glitch noir / blanc / rouge pou
         --signature "@monpseudo" --sortie videos/titre.mp4
 
 - `--debut` : seconde de la chanson où commence l'extrait
-- `--style rose` : lettres une à une, fonds noir / blanc / rose (`glitch` par défaut) ; les mots `*forts*` passent seuls en grand
+- `--style rose` : lettres une à une, fonds noir / blanc / rose (`glitch` par défaut) ; les mots `*forts*` passent seuls en grand, `~R` colle une syllabe au mot précédent, `--signature "★"` dessine une étoile
 - `--muet` : vidéo sans son, à associer au son officiel dans TikTok
 - `--apercu 1 5 10` : planche d'images PNG au lieu de la vidéo
 

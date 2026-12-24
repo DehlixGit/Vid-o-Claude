@@ -1,5 +1,6 @@
 """Style « rose » : lettres aérées qui apparaissent une à une, échos géants, reflets, fonds noir / blanc / rose.
-Dans le .lrc, *MOT* = mot fort : il s'affiche seul, en grand, sur fond blanc ou rose (en alternance)."""
+Dans le .lrc, *MOT* = mot fort : il s'affiche seul, en grand, sur fond blanc ou rose (en alternance).
+~SUITE = syllabe collée au mot précédent, ex. <00:02.8>*STA* <00:03.9>*~R*"""
 import cv2, numpy as np
 from PIL import Image, ImageDraw
 import generer as g
@@ -23,7 +24,10 @@ class Rendu:
         s.E, s.basses, s.duree, s.cache = ecrans(lignes, duree), basses, duree, {}
         s.x = np.arange(W, dtype=np.float32)[None]; s.y = np.arange(H, dtype=np.float32)[:, None]
         s.sig = None
-        if signature:
+        if signature == "★":
+            a = np.arange(10)*np.pi/5-np.pi/2; d = np.where(np.arange(10) % 2, 13, 31); im = np.zeros((H, W), np.uint8)
+            cv2.fillPoly(im, [np.int32(np.stack([W/2+d*np.cos(a), 1440+d*np.sin(a)], 1)*16)], 255, cv2.LINE_AA, 4); s.sig = im.astype(np.float32)/255
+        elif signature:
             im = Image.new("L", (W, H)); ImageDraw.Draw(im).text((W//2, 1440), " ".join(signature), 255, g.police(34), anchor="mm"); s.sig = np.array(im, np.float32)/255
 
     def trace(s, k):
@@ -31,23 +35,28 @@ class Rendu:
         if k in s.cache: return s.cache[k]
         s.cache.clear(); t0, fin, mots, fort, _ = s.E[k]; r = np.random.default_rng(k+11)
         rangs = [[]]
-        for m in mots:
-            if rangs[-1] and sum(len(x[1])+1 for x in rangs[-1])+len(m[1]) > (8 if fort else 11): rangs.append([])
+        for n, m in enumerate(mots):
+            colle, bloc = m[1][0] == "~", n+2 < len(mots) and mots[n+1][1][0] == mots[n+2][1][0] == "~"
+            long = sum(len(x[1].lstrip("~"))+(x[1][0] != "~") for x in rangs[-1])+len(m[1].lstrip("~"))
+            # une suite de syllabes répétées (STA-A-A-AR) prend ses propres rangées
+            if rangs[-1] and (long > 9 if colle else bloc or long > (8 if fort else 11)): rangs.append([])
             rangs[-1].append(m)
-        F, esp = g.P200, 34; larg = lambda R: sum(sum(F.getlength(c)+esp for c in m) for _, m in R)+80*(len(R)-1)-esp
+        F, esp = g.P200, 34; larg = lambda R: sum(sum(F.getlength(c)+esp for c in m.lstrip("~"))+80*(m[0] != "~") for _, m in R)-80-esp
         q = min((900 if fort else 780)/max(map(larg, rangs)), 1.7 if fort else .9); ky = q*1.18; pas = 205*ky
         M = np.zeros((H, W), np.float32); T = np.full((H, W), 1e3, np.float32)
         for i, R in enumerate(rangs):
             x = W/2-larg(R)*q/2; yb = CY+(i-(len(rangs)-1)/2)*pas
-            for t, m in R:
+            for n, (t, m) in enumerate(R):
+                x += 80*q*(n > 0 and m[0] != "~"); m = m.lstrip("~")
                 for j, c in enumerate(m):
-                    w = F.getlength(c); im = Image.new("L", (int(w)+80, 300)); ImageDraw.Draw(im).text((40, 220), c, 255, F, anchor="ls")
+                    w = F.getlength(c); im = Image.new("L", (int(w)+80, 300)); D = ImageDraw.Draw(im)
+                    if c in "-–—": D.rectangle((44, 150, 36+int(w), 163), 255)   # tiret vide dans la police à cette graisse
+                    else: D.text((40, 220), c, 255, F, anchor="ls")
                     c_ = cv2.dilate(np.array(im), np.ones((4, 3), np.uint8)); a = np.radians(r.uniform(-2.2, 2.2)); dy = r.uniform(-9, 9)
                     A = np.float32([[q*np.cos(a), -q*np.sin(a), x-40*q], [ky*np.sin(a), ky*np.cos(a), yb-(148-dy)*ky]])
                     L = cv2.warpAffine(c_, A, (W, H), flags=cv2.INTER_AREA).astype(np.float32)/255
                     y0, x0 = max(0, int(yb-190*ky)), max(0, int(x-40*q)); z = np.s_[y0:int(yb+150*ky), x0:max(0, int(x+(w+40)*q))]
                     v = L[z] > M[z]; T[z][v] = t+j*min(.045, .3/len(m)); np.maximum(M[z], L[z], out=M[z]); x += (w+esp)*q
-                x += 80*q
         s.cache[k] = M, T; return M, T
 
     def reflet(s, im, a, c1, c2, ph, y0=0):
